@@ -187,3 +187,11 @@ input:focus { border-color: var(--accent); }
 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Google */
+.gbar { display: flex; align-items: center; gap: 10px; margin: -6px 0 12px; flex-wrap: wrap; }
+.gbtn { width: 100%; }
+select {
+  width: 100%; padding: 12px 14px; border-radius: 14px; font: inherit; color: var(--text);
+  background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); appearance: none;
+}

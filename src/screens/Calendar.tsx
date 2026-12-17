@@ -2,14 +2,22 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, toISODate, type CalendarEvent } from '../db'
+import { createEvent, deleteEvent, disconnectGoogle, updateEvent } from '../google'
+import { useGoogleCalendar } from './useGoogleCalendar'
 
 const COLORS = ['#7c5cff', '#22d3ee', '#f472b6', '#34d399', '#fb923c', '#facc15']
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
-type Draft = Omit<CalendarEvent, 'id' | 'uid' | 'createdAt'> & { id?: number; uid?: string }
+// target: 'local' = solo en este móvil; si no, id del calendario de Google
+type Draft = Omit<CalendarEvent, 'id' | 'uid' | 'createdAt'> & {
+  id?: number
+  uid?: string
+  target: string
+  googleId?: string
+}
 
-function emptyDraft(date: string): Draft {
-  return { title: '', date, start: null, end: null, color: COLORS[0], notes: '' }
+function emptyDraft(date: string, target = 'local'): Draft {
+  return { title: '', date, start: null, end: null, color: COLORS[0], notes: '', target }
 }
 
 // Devuelve las 42 casillas (6 semanas) del mes, empezando en lunes
@@ -27,6 +35,9 @@ export default function Calendar() {
   })
   const [selected, setSelected] = useState(today)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [showCals, setShowCals] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const cells = monthCells(cursor.y, cursor.m)
   const from = toISODate(cells[0])
@@ -35,17 +46,46 @@ export default function Calendar() {
   const events = useLiveQuery(() => db.events.where('date').between(from, to, true, true).toArray(), [from, to]) ?? []
   const reminders = useLiveQuery(() => db.reminders.where('done').equals(0).toArray(), []) ?? []
 
+  const g = useGoogleCalendar(from, to)
+
   const byDay = new Map<string, string[]>()
   for (const e of events) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e.color])
+  for (const e of g.events) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e.color])
   for (const r of reminders) {
     if (!r.due) continue
     const k = toISODate(new Date(r.due))
     byDay.set(k, [...(byDay.get(k) ?? []), 'var(--muted)'])
   }
 
-  const dayEvents = events
-    .filter((e) => e.date === selected)
-    .sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))
+  const calName = (id: string) => g.calendars.find((c) => c.id === id)?.summary ?? 'Google'
+  const dayEvents = [
+    ...events.filter((e) => e.date === selected).map((e) => ({ ...e, key: `l${e.id}`, source: 'local' as const })),
+    ...g.events
+      .filter((e) => e.date === selected)
+      .map((e) => ({ ...e, key: `g${e.calendarId}${e.id}`, source: 'google' as const })),
+  ].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))
+
+  function openEvent(ev: (typeof dayEvents)[number]) {
+    setSaveError('')
+    if (ev.source === 'local') {
+      const local = events.find((x) => x.id === ev.id)
+      if (local) setDraft({ ...local, target: 'local' })
+    } else {
+      const cal = g.calendars.find((c) => c.id === ev.calendarId)
+      const canEdit = cal && (cal.accessRole === 'owner' || cal.accessRole === 'writer')
+      if (!canEdit) return window.open(ev.htmlLink, '_blank')
+      setDraft({
+        title: ev.title,
+        date: ev.date,
+        start: ev.start,
+        end: ev.end,
+        color: ev.color,
+        notes: ev.notes,
+        target: ev.calendarId,
+        googleId: ev.id,
+      })
+    }
+  }
   const dayReminders = reminders.filter((r) => r.due && toISODate(new Date(r.due)) === selected)
 
   const monthName = new Date(cursor.y, cursor.m, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })
@@ -69,19 +109,40 @@ export default function Calendar() {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     if (!draft || !draft.title.trim()) return
-    const data = { ...draft, title: draft.title.trim() }
-    if (draft.id) {
-      await db.events.update(draft.id, data)
-    } else {
-      await db.events.add({ ...data, uid: crypto.randomUUID(), createdAt: Date.now() })
+    setSaving(true)
+    setSaveError('')
+    try {
+      const { target, googleId, ...rest } = draft
+      const data = { ...rest, title: draft.title.trim() }
+      if (target === 'local') {
+        if (draft.id) await db.events.update(draft.id, data)
+        else await db.events.add({ ...data, uid: crypto.randomUUID(), createdAt: Date.now() })
+      } else {
+        if (googleId) await updateEvent(target, googleId, data)
+        else await createEvent(target, data)
+        g.refresh()
+      }
+      setSelected(draft.date)
+      setDraft(null)
+    } catch (err) {
+      setSaveError((err as Error).message)
+    } finally {
+      setSaving(false)
     }
-    setSelected(draft.date)
-    setDraft(null)
   }
 
   async function remove() {
-    if (draft?.id) await db.events.delete(draft.id)
-    setDraft(null)
+    if (!draft) return
+    try {
+      if (draft.target === 'local' && draft.id) await db.events.delete(draft.id)
+      else if (draft.googleId) {
+        await deleteEvent(draft.target, draft.googleId)
+        g.refresh()
+      }
+      setDraft(null)
+    } catch (err) {
+      setSaveError((err as Error).message)
+    }
   }
 
   return (
@@ -90,6 +151,26 @@ export default function Calendar() {
         <h1 className="title">Calendario</h1>
         <button className="chip" onClick={goToday}>Hoy</button>
       </header>
+
+      {g.status !== 'unconfigured' && (
+        <div className="gbar">
+          {g.status === 'disconnected' && (
+            <button className="secondary gbtn" onClick={g.connect}>Conectar Google Calendar</button>
+          )}
+          {g.status === 'expired' && (
+            <button className="secondary gbtn" onClick={g.connect}>↻ Reconectar Google</button>
+          )}
+          {(g.status === 'ready' || g.status === 'loading' || g.status === 'error') && (
+            <>
+              <span className="small muted grow">
+                {g.status === 'loading' ? 'Cargando Google…' : g.status === 'error' ? g.error : `Google · ${g.selected.length} calendarios`}
+              </span>
+              <button className="chip" onClick={() => setShowCals(true)}>Calendarios</button>
+            </>
+          )}
+          {g.error && g.status !== 'error' && <span className="small danger">{g.error}</span>}
+        </div>
+      )}
 
       <section className="card calendar">
         <div className="cal-head">
@@ -128,18 +209,27 @@ export default function Calendar() {
 
       <div className="day-head">
         <h2 className="capitalize">{selectedLabel}</h2>
-        <button className="primary small-btn" onClick={() => setDraft(emptyDraft(selected))}>+ Evento</button>
+        <button
+          className="primary small-btn"
+          onClick={() => {
+            setSaveError('')
+            setDraft(emptyDraft(selected))
+          }}
+        >
+          + Evento
+        </button>
       </div>
 
       <ul className="list">
         {dayEvents.length === 0 && dayReminders.length === 0 && <p className="muted center">Nada apuntado este día.</p>}
         {dayEvents.map((ev) => (
-          <li key={ev.id} className="item event" onClick={() => setDraft(ev)}>
+          <li key={ev.key} className="item event" onClick={() => openEvent(ev)}>
             <span className="event-bar" style={{ background: ev.color }} />
             <div className="grow">
               <div>{ev.title}</div>
               <div className="small muted">
                 {ev.start ? `${ev.start}${ev.end ? ` – ${ev.end}` : ''}` : 'Todo el día'}
+                {ev.source === 'google' && ` · ${calName(ev.calendarId)}`}
                 {ev.notes && ` · ${ev.notes}`}
               </div>
             </div>
@@ -169,6 +259,18 @@ export default function Calendar() {
               value={draft.title}
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             />
+            {g.writable.length > 0 && !draft.id && !draft.googleId && (
+              <label className="field">
+                <span>Guardar en</span>
+                <select value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })}>
+                  <option value="local">Solo en este móvil</option>
+                  {g.writable.map((c) => (
+                    <option key={c.id} value={c.id}>Google · {c.summary}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {draft.googleId && <p className="small muted" style={{ margin: 0 }}>En Google · {calName(draft.target)}</p>}
             <label className="field">
               <span>Día</span>
               <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
@@ -195,26 +297,61 @@ export default function Calendar() {
                 </label>
               </div>
             )}
-            <div className="swatches">
-              {COLORS.map((c) => (
-                <button
-                  type="button"
-                  key={c}
-                  className={c === draft.color ? 'swatch selected' : 'swatch'}
-                  style={{ background: c }}
-                  onClick={() => setDraft({ ...draft, color: c })}
-                  aria-label={`Color ${c}`}
-                />
-              ))}
-            </div>
+            {draft.target === 'local' && (
+              <div className="swatches">
+                {COLORS.map((c) => (
+                  <button
+                    type="button"
+                    key={c}
+                    className={c === draft.color ? 'swatch selected' : 'swatch'}
+                    style={{ background: c }}
+                    onClick={() => setDraft({ ...draft, color: c })}
+                    aria-label={`Color ${c}`}
+                  />
+                ))}
+              </div>
+            )}
             <input placeholder="Notas (opcional)" value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
             <div className="row">
-              <button className="primary grow" disabled={!draft.title.trim()}>Guardar</button>
-              {draft.id && (
+              <button className="primary grow" disabled={!draft.title.trim() || saving}>
+                {saving ? 'Guardando…' : 'Guardar'}
+              </button>
+              {(draft.id || draft.googleId) && (
                 <button type="button" className="secondary danger" onClick={remove}>Borrar</button>
               )}
             </div>
+            {saveError && <p className="small danger">{saveError}</p>}
           </form>
+        </div>,
+        document.querySelector('.app') ?? document.body,
+      )}
+
+      {showCals && createPortal(
+        <div className="sheet-backdrop" onClick={() => setShowCals(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            <h2>Calendarios de Google</h2>
+            <p className="small muted" style={{ margin: 0 }}>
+              Elige cuáles ver. Para compartir uno con alguien, compártelo desde Google Calendar y aparecerá aquí.
+            </p>
+            {g.calendars.map((c) => (
+              <label key={c.id} className="toggle">
+                <input type="checkbox" checked={g.selected.includes(c.id)} onChange={() => g.toggleCalendar(c.id)} />
+                <span className="dot" style={{ background: c.backgroundColor, boxShadow: 'none' }} />
+                <span className="grow">{c.summary}</span>
+                <span className="small muted">{c.accessRole === 'owner' || c.accessRole === 'writer' ? 'editar' : 'ver'}</span>
+              </label>
+            ))}
+            <button
+              className="secondary danger"
+              onClick={() => {
+                disconnectGoogle()
+                location.reload()
+              }}
+            >
+              Desconectar Google
+            </button>
+          </div>
         </div>,
         document.querySelector('.app') ?? document.body,
       )}
