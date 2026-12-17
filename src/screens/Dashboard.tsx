@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, toISODate, type Profile } from '../db'
-import { MODULES } from '../modules/registry'
+import { MODULES, enabledModules } from '../modules/registry'
 import type { Route } from '../App'
 import { formatDue } from './Reminders'
 import { buildSession, nextSessionPosition } from '../gym/planner'
@@ -28,7 +28,10 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
   const stored = useLiveQuery(() => db.widgets.orderBy('order').toArray(), [])
   const order = stored && stored.length ? stored.map((w) => w.id) : DEFAULT_ORDER
   // Añade widgets nuevos que aún no estén guardados
-  const fullOrder = [...order, ...DEFAULT_ORDER.filter((id) => !order.includes(id))]
+  const enabledIds = enabledModules(profile).map((m) => m.id as string)
+  const fullOrder = [...order, ...DEFAULT_ORDER.filter((id) => !order.includes(id))].filter(
+    (id) => id === 'today' || enabledIds.includes(id),
+  )
 
   const pending = useLiveQuery(
     () => db.reminders.where('done').equals(0).sortBy('due'),
@@ -184,9 +187,12 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
     <div className="dashboard">
       <header className="topbar">
         <span className="brand">Multitools</span>
-        <button className="chip" onClick={() => setEditing((e) => !e)}>
-          {editing ? 'Listo' : 'Ordenar'}
-        </button>
+        <div className="row" style={{ flexWrap: 'nowrap' }}>
+          <button className="chip" onClick={() => setEditing((e) => !e)}>
+            {editing ? 'Listo' : 'Ordenar'}
+          </button>
+          <button className="icon-btn" onClick={() => go({ name: 'settings' })} aria-label="Ajustes">⚙️</button>
+        </div>
       </header>
       <div className="grid">
         {fullOrder.map((id, idx) => (

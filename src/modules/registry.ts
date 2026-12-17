@@ -9,6 +9,7 @@ export interface ToolModule {
   emoji: string
   ready: boolean // false = "Próximamente"
   description: string
+  private?: boolean // solo visible con código de acceso
 }
 
 export const MODULES: ToolModule[] = [
@@ -16,5 +17,17 @@ export const MODULES: ToolModule[] = [
   { id: 'calendar', name: 'Calendario', emoji: '📅', ready: true, description: 'Eventos de la semana y del mes' },
   { id: 'gym', name: 'Gimnasio', emoji: '🏋️', ready: true, description: 'Tu plan y la sesión de hoy' },
   { id: 'body', name: 'Medidas', emoji: '📏', ready: false, description: 'Peso, IMC y evolución' },
-  { id: 'cardmarket', name: 'Cardmarket', emoji: '🃏', ready: false, description: 'Pedidos y mensajes nuevos' },
+  { id: 'cardmarket', name: 'Cardmarket', emoji: '🃏', ready: false, description: 'Pedidos y mensajes nuevos', private: true },
 ]
+
+// Apps que esta persona puede ver (las privadas solo si ha desbloqueado)
+export function availableModules(p: { unlocked?: boolean }) {
+  return MODULES.filter((m) => !m.private || p.unlocked)
+}
+
+// Apps activadas por esta persona. Por defecto, todas las públicas.
+export function enabledModules(p: { unlocked?: boolean; enabledApps?: ModuleId[] }) {
+  const avail = availableModules(p)
+  if (!p.enabledApps) return avail.filter((m) => !m.private)
+  return avail.filter((m) => p.enabledApps!.includes(m.id))
+}

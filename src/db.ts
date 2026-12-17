@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { GymLog, GymProfile } from './gym/planner'
+import type { ModuleId } from './modules/registry'
 
 // Todos los datos viven en el propio dispositivo (IndexedDB). Nada sale del móvil.
 
@@ -8,6 +9,8 @@ export interface Profile {
   name: string
   accent: string
   createdAt: number
+  enabledApps?: ModuleId[] // apps activadas; sin valor = todas las públicas
+  unlocked?: boolean // ha introducido el código de apps privadas
 }
 
 export interface Reminder {

@@ -238,3 +238,17 @@ select {
 .ex-step-label { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,0.6); color: white; font-size: 12px; padding: 3px 10px; border-radius: 999px; }
 .ex-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .ex-tip { margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 18%, transparent); font-size: 14px; }
+
+/* ---- Aplicaciones ---- */
+.app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.app-card { position: relative; padding: 0; overflow: hidden; transition: border-color 0.2s, opacity 0.2s; opacity: 0.6; }
+.app-card.on { opacity: 1; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.app-open { width: 100%; min-height: 132px; padding: 18px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; text-align: left; }
+.lock { font-size: 13px; }
+.switch { position: absolute; top: 14px; right: 14px; width: 44px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.15); transition: background 0.2s; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: white; transition: transform 0.2s; }
+.switch.on { background: var(--accent); }
+.switch.on i { transform: translateX(18px); }
+.private-btn { width: 100%; }
+.private-box { padding: 16px; }
+.icon-btn { width: 38px; height: 38px; border-radius: 50%; background: var(--card); border: 1px solid var(--card-border); }
