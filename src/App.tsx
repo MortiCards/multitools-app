@@ -6,6 +6,7 @@ import Dashboard from './screens/Dashboard'
 import Reminders from './screens/Reminders'
 import Settings from './screens/Settings'
 import ComingSoon from './screens/ComingSoon'
+import Calendar from './screens/Calendar'
 import type { ModuleId } from './modules/registry'
 
 export type Route = { name: 'home' } | { name: 'settings' } | { name: 'module'; id: ModuleId }
@@ -23,6 +24,7 @@ export default function App() {
   if (route.name === 'home') screen = <Dashboard profile={profile} go={setRoute} />
   else if (route.name === 'settings') screen = <Settings profile={profile} />
   else if (route.id === 'reminders') screen = <Reminders />
+  else if (route.id === 'calendar') screen = <Calendar />
   else screen = <ComingSoon id={route.id} />
 
   const isActive = (r: Route) =>
@@ -37,6 +39,7 @@ export default function App() {
         {(
           [
             [{ name: 'home' }, '🏠', 'Panel'],
+            [{ name: 'module', id: 'calendar' }, '📅', 'Calendario'],
             [{ name: 'module', id: 'reminders' }, '⏰', 'Recordatorios'],
             [{ name: 'settings' }, '⚙️', 'Ajustes'],
           ] as [Route, string, string][]

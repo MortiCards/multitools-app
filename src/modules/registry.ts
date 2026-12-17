@@ -13,7 +13,7 @@ export interface ToolModule {
 
 export const MODULES: ToolModule[] = [
   { id: 'reminders', name: 'Recordatorios', emoji: '⏰', ready: true, description: 'Tus pendientes y fechas' },
-  { id: 'calendar', name: 'Calendario', emoji: '📅', ready: false, description: 'Eventos de la semana y del mes' },
+  { id: 'calendar', name: 'Calendario', emoji: '📅', ready: true, description: 'Eventos de la semana y del mes' },
   { id: 'gym', name: 'Gimnasio', emoji: '🏋️', ready: false, description: 'Tu plan y la sesión de hoy' },
   { id: 'body', name: 'Medidas', emoji: '📏', ready: false, description: 'Peso, IMC y evolución' },
   { id: 'cardmarket', name: 'Cardmarket', emoji: '🃏', ready: false, description: 'Pedidos y mensajes nuevos' },

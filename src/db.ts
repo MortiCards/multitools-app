@@ -17,6 +17,18 @@ export interface Reminder {
   createdAt: number
 }
 
+export interface CalendarEvent {
+  id?: number
+  uid: string // id global, servirá para compartir calendarios más adelante
+  title: string
+  date: string // 'YYYY-MM-DD'
+  start: string | null // 'HH:MM' o null si es de todo el día
+  end: string | null
+  color: string
+  notes: string
+  createdAt: number
+}
+
 export interface DashboardWidget {
   id: string // id del widget, p. ej. 'today'
   order: number
@@ -27,12 +39,17 @@ export const db = new Dexie('multitools') as Dexie & {
   profile: EntityTable<Profile, 'id'>
   reminders: EntityTable<Reminder, 'id'>
   widgets: EntityTable<DashboardWidget, 'id'>
+  events: EntityTable<CalendarEvent, 'id'>
 }
 
 db.version(1).stores({
   profile: 'id',
   reminders: '++id, due, done',
   widgets: 'id, order',
+})
+
+db.version(2).stores({
+  events: '++id, &uid, date',
 })
 
 // ---- Copia de seguridad ----
@@ -45,6 +62,7 @@ export async function exportBackup(): Promise<Blob> {
     profile: await db.profile.toArray(),
     reminders: await db.reminders.toArray(),
     widgets: await db.widgets.toArray(),
+    events: await db.events.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
@@ -52,11 +70,12 @@ export async function exportBackup(): Promise<Blob> {
 export async function importBackup(file: File): Promise<void> {
   const data = JSON.parse(await file.text())
   if (data?.app !== 'multitools') throw new Error('El archivo no es una copia de Multitools')
-  await db.transaction('rw', db.profile, db.reminders, db.widgets, async () => {
-    await Promise.all([db.profile.clear(), db.reminders.clear(), db.widgets.clear()])
+  await db.transaction('rw', [db.profile, db.reminders, db.widgets, db.events], async () => {
+    await Promise.all([db.profile.clear(), db.reminders.clear(), db.widgets.clear(), db.events.clear()])
     await db.profile.bulkAdd(data.profile ?? [])
     await db.reminders.bulkAdd(data.reminders ?? [])
     await db.widgets.bulkAdd(data.widgets ?? [])
+    await db.events.bulkAdd(data.events ?? [])
   })
 }
 
@@ -67,4 +86,12 @@ export async function requestPersistentStorage() {
   } catch {
     /* no soportado: no pasa nada */
   }
+}
+
+// ---- Utilidades de fecha ----
+
+export function toISODate(d: Date) {
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
 }

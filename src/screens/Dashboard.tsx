@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Profile } from '../db'
+import { db, toISODate, type Profile } from '../db'
 import { MODULES } from '../modules/registry'
 import type { Route } from '../App'
 import { formatDue } from './Reminders'
@@ -34,6 +34,23 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
   const upcoming = (pending ?? [])
     .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity))
     .slice(0, 3)
+
+  const weekStart = new Date(now)
+  weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart)
+    d.setDate(weekStart.getDate() + i)
+    return d
+  })
+  const todayIso = toISODate(now)
+  const weekEvents =
+    useLiveQuery(
+      () => db.events.where('date').between(toISODate(week[0]), toISODate(week[6]), true, true).toArray(),
+      [toISODate(week[0])],
+    ) ?? []
+  const nextEvent = weekEvents
+    .filter((e) => e.date >= todayIso)
+    .sort((a, b) => (a.date + (a.start ?? '')).localeCompare(b.date + (b.start ?? '')))[0]
 
   async function move(id: string, dir: -1 | 1) {
     const list = [...fullOrder]
@@ -73,6 +90,47 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
         </section>
       )
     }
+    if (id === 'calendar') {
+      return (
+        <section className="card" onClick={() => go({ name: 'module', id: 'calendar' })}>
+          <div className="row">
+            <span className="tile-name grow">📅 Esta semana</span>
+            <span className="muted small">{weekEvents.length} eventos</span>
+          </div>
+          <div className="week-strip">
+            {week.map((d) => {
+              const iso = toISODate(d)
+              const evs = weekEvents.filter((e) => e.date === iso)
+              return (
+                <div key={iso} className={iso === todayIso ? 'week-day today' : 'week-day'}>
+                  {d.toLocaleDateString('es-ES', { weekday: 'narrow' })}
+                  <b>{d.getDate()}</b>
+                  <span className="cal-dots">
+                    {evs.slice(0, 3).map((e) => (
+                      <i key={e.id} style={{ background: e.color }} />
+                    ))}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          {nextEvent ? (
+            <div className="next-event small">
+              <span className="dot" style={{ background: nextEvent.color, boxShadow: 'none' }} />
+              <span className="grow">{nextEvent.title}</span>
+              <span className="muted">
+                {nextEvent.date === todayIso
+                  ? 'Hoy'
+                  : new Date(nextEvent.date + 'T00:00').toLocaleDateString('es-ES', { weekday: 'short' })}
+                {nextEvent.start ? ` ${nextEvent.start}` : ''}
+              </span>
+            </div>
+          ) : (
+            <p className="muted small" style={{ margin: 0 }}>Nada más esta semana.</p>
+          )}
+        </section>
+      )
+    }
     const m = MODULES.find((x) => x.id === id)
     if (!m) return null
     return (
@@ -99,7 +157,7 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
         {fullOrder.map((id, idx) => (
           <div
             key={id}
-            className={id === 'today' ? 'cell wide' : 'cell'}
+            className={id === 'today' || id === 'calendar' ? 'cell wide' : 'cell'}
             style={{ animationDelay: `${idx * 50}ms` }}
           >
             {renderWidget(id)}
