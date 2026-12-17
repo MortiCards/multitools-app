@@ -6,6 +6,7 @@ import type { Route } from '../App'
 import { formatDue } from './Reminders'
 import { buildSession, nextFocus } from '../gym/planner'
 import { pendingToShip } from './Cardmarket'
+import { useCalorieTarget } from '../body'
 
 // Las tarjetas anchas van primero para que las pequeñas queden por parejas
 const WIDE = ['today', 'calendar', 'gym']
@@ -60,6 +61,7 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
     .sort((a, b) => (a.date + (a.start ?? '')).localeCompare(b.date + (b.start ?? '')))[0]
 
   const gymProfile = useLiveQuery(() => db.gymProfile.get(1), [])
+  const kcalTarget = useCalorieTarget()
   const gymLogs = useLiveQuery(() => db.gymLogs.toArray(), []) ?? []
   const gymNext = gymProfile
     ? (() => {
@@ -184,6 +186,19 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
             {cmToShip} por enviar · {cmMsgs} mensajes
           </span>
           {cmNew > 0 && <span className="cm-badge">{cmNew}</span>}
+        </button>
+      )
+    }
+    if (id === 'body') {
+      return (
+        <button className="card tile" onClick={() => go({ name: 'module', id: 'body' })}>
+          <span className="tile-emoji">📏</span>
+          <span className="tile-name">Medidas</span>
+          <span className="muted small">
+            {kcalTarget
+              ? `${kcalTarget.weightKg.toLocaleString('es-ES')} kg · ${kcalTarget.kcal.toLocaleString('es-ES')} kcal/día`
+              : 'Calcula tus calorías diarias'}
+          </span>
         </button>
       )
     }
