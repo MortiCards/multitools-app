@@ -1,0 +1,117 @@
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, type Profile } from '../db'
+import { MODULES } from '../modules/registry'
+import type { Route } from '../App'
+import { formatDue } from './Reminders'
+
+const DEFAULT_ORDER = ['today', ...MODULES.map((m) => m.id)]
+
+function greeting(h: number) {
+  if (h < 6) return 'Buenas noches'
+  if (h < 14) return 'Buenos días'
+  if (h < 21) return 'Buenas tardes'
+  return 'Buenas noches'
+}
+
+export default function Dashboard({ profile, go }: { profile: Profile; go: (r: Route) => void }) {
+  const [now, setNow] = useState(new Date())
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+
+  const stored = useLiveQuery(() => db.widgets.orderBy('order').toArray(), [])
+  const order = stored && stored.length ? stored.map((w) => w.id) : DEFAULT_ORDER
+  // Añade widgets nuevos que aún no estén guardados
+  const fullOrder = [...order, ...DEFAULT_ORDER.filter((id) => !order.includes(id))]
+
+  const pending = useLiveQuery(
+    () => db.reminders.where('done').equals(0).sortBy('due'),
+    [],
+  )
+  const upcoming = (pending ?? [])
+    .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity))
+    .slice(0, 3)
+
+  async function move(id: string, dir: -1 | 1) {
+    const list = [...fullOrder]
+    const i = list.indexOf(id)
+    const j = i + dir
+    if (j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    await db.widgets.bulkPut(list.map((wid, idx) => ({ id: wid, order: idx, visible: 1 })))
+  }
+
+  const dateStr = now.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  function renderWidget(id: string) {
+    if (id === 'today') {
+      return (
+        <section className="card hero">
+          <p className="eyebrow">{dateStr}</p>
+          <h1>
+            {greeting(now.getHours())}, {profile.name}
+          </h1>
+          <div className="hero-list">
+            {upcoming.length === 0 ? (
+              <p className="muted">No tienes recordatorios pendientes. 🎉</p>
+            ) : (
+              upcoming.map((r) => (
+                <div key={r.id} className="hero-item">
+                  <span className="dot" />
+                  <span className="grow">{r.title}</span>
+                  {r.due && <span className="muted small">{formatDue(r.due)}</span>}
+                </div>
+              ))
+            )}
+          </div>
+          <button className="link" onClick={() => go({ name: 'module', id: 'reminders' })}>
+            Ver recordatorios →
+          </button>
+        </section>
+      )
+    }
+    const m = MODULES.find((x) => x.id === id)
+    if (!m) return null
+    return (
+      <button
+        className={m.ready ? 'card tile' : 'card tile soon'}
+        onClick={() => go({ name: 'module', id: m.id })}
+      >
+        <span className="tile-emoji">{m.emoji}</span>
+        <span className="tile-name">{m.name}</span>
+        <span className="muted small">{m.ready ? m.description : 'Próximamente'}</span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="dashboard">
+      <header className="topbar">
+        <span className="brand">Multitools</span>
+        <button className="chip" onClick={() => setEditing((e) => !e)}>
+          {editing ? 'Listo' : 'Ordenar'}
+        </button>
+      </header>
+      <div className="grid">
+        {fullOrder.map((id, idx) => (
+          <div
+            key={id}
+            className={id === 'today' ? 'cell wide' : 'cell'}
+            style={{ animationDelay: `${idx * 50}ms` }}
+          >
+            {renderWidget(id)}
+            {editing && (
+              <div className="reorder">
+                <button onClick={() => move(id, -1)} aria-label="Subir">↑</button>
+                <button onClick={() => move(id, 1)} aria-label="Bajar">↓</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
