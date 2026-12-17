@@ -8,7 +8,6 @@
  * Instalación (una vez):
  *  1. script.google.com → Nuevo proyecto → borra lo que haya y pega este archivo entero.
  *  2. Engranaje (Configuración del proyecto) → Propiedades de la secuencia de comandos → añade:
- *       GROUP_ID         → el código del grupo (lo que va entre los dos puntos del código MT1.xxxx.yyyy: la parte xxxx)
  *       SERVICE_ACCOUNT  → el contenido entero del archivo .json de la cuenta de servicio de Firebase
  *                          (Firebase → Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada).
  *                          Es una clave privada: no la compartas con nadie más.
@@ -115,18 +114,25 @@ function enviar(avisos) {
   });
 }
 
+// Todos los móviles con avisos activados (de cualquier grupo de este proyecto de Firebase)
 function dispositivos(token) {
   token = token || tokenServicio();
-  const gid = PropertiesService.getScriptProperties().getProperty('GROUP_ID');
-  if (!gid) throw new Error('Falta la propiedad GROUP_ID');
-  const url =
-    'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/groups/' + gid + '/devices?pageSize=50';
-  const r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  const url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents:runQuery';
+  const r = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    muteHttpExceptions: true,
+    payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'devices', allDescendants: true }] } }),
+  });
   if (r.getResponseCode() >= 300) throw new Error('No se pudo leer Firebase: ' + r.getContentText());
-  return (JSON.parse(r.getContentText()).documents || []).map((doc) => ({
-    name: doc.name,
-    token: doc.fields.token.stringValue,
-  }));
+  return JSON.parse(r.getContentText())
+    .filter((x) => x.document)
+    .map((x) => {
+      const f = x.document.fields;
+      Logger.log('Móvil: ' + (f.device ? f.device.stringValue : '?') + ' de ' + (f.email ? f.email.stringValue.replace(/^(.{3}).*@/, '$1…@') : '?'));
+      return { name: x.document.name, token: f.token.stringValue };
+    });
 }
 
 function borrarDispositivo(token, name) {
