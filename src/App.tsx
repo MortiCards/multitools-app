@@ -7,6 +7,7 @@ import Reminders from './screens/Reminders'
 import Settings from './screens/Settings'
 import ComingSoon from './screens/ComingSoon'
 import Calendar from './screens/Calendar'
+import Gym from './screens/Gym'
 import type { ModuleId } from './modules/registry'
 
 export type Route = { name: 'home' } | { name: 'settings' } | { name: 'module'; id: ModuleId }
@@ -25,6 +26,7 @@ export default function App() {
   else if (route.name === 'settings') screen = <Settings profile={profile} />
   else if (route.id === 'reminders') screen = <Reminders />
   else if (route.id === 'calendar') screen = <Calendar />
+  else if (route.id === 'gym') screen = <Gym />
   else screen = <ComingSoon id={route.id} />
 
   const isActive = (r: Route) =>
@@ -40,6 +42,7 @@ export default function App() {
           [
             [{ name: 'home' }, '🏠', 'Panel'],
             [{ name: 'module', id: 'calendar' }, '📅', 'Calendario'],
+            [{ name: 'module', id: 'gym' }, '🏋️', 'Gimnasio'],
             [{ name: 'module', id: 'reminders' }, '⏰', 'Recordatorios'],
             [{ name: 'settings' }, '⚙️', 'Ajustes'],
           ] as [Route, string, string][]

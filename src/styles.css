@@ -65,6 +65,7 @@ h2 { font-size: 17px; }
 .tile-emoji { font-size: 30px; margin-bottom: auto; }
 .tile-name { font-weight: 700; font-size: 17px; }
 .tile.soon { opacity: 0.6; }
+.gym-card { cursor: pointer; background: linear-gradient(135deg, rgba(52,211,153,0.18), rgba(255,255,255,0.04)); }
 
 .reorder { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
 .reorder button { width: 32px; height: 32px; border-radius: 10px; background: rgba(0,0,0,0.5); font-weight: 700; }
@@ -119,7 +120,7 @@ input:focus { border-color: var(--accent); }
   background: rgba(23, 24, 46, 0.8); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--card-border); border-radius: 24px;
 }
-.tab { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); padding: 6px 14px; border-radius: 16px; transition: background 0.2s, color 0.2s; }
+.tab { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--muted); padding: 6px 8px; border-radius: 16px; transition: background 0.2s, color 0.2s; }
 .tab-icon { font-size: 20px; }
 .tab.active { color: var(--text); background: color-mix(in srgb, var(--accent) 30%, transparent); }
 
@@ -195,3 +196,31 @@ select {
   width: 100%; padding: 12px 14px; border-radius: 14px; font: inherit; color: var(--text);
   background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); appearance: none;
 }
+
+/* ---- Gimnasio ---- */
+.big { width: 100%; padding: 16px; font-size: 17px; }
+.section-title { margin: 22px 0 10px; }
+.stack-list { display: flex; flex-direction: column; gap: 10px; }
+.plan-day { padding: 14px 16px; }
+.plan-day summary { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; font-weight: 600; }
+.plan-day summary::-webkit-details-marker { display: none; }
+.badge { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--card-border); flex: none; }
+.badge.now { background: var(--accent); color: white; }
+.badge.done { background: #34d39955; }
+.plan-list { list-style: none; padding: 10px 0 0 38px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-list li { display: flex; gap: 8px; font-size: 14px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { padding: 9px 14px; border-radius: 12px; background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); font-size: 14px; transition: all 0.15s; }
+.choice.selected { background: var(--accent); border-color: var(--accent); color: white; }
+.warn { color: #facc15; }
+.progress { height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; margin: 8px 0 14px; }
+.progress div { height: 100%; background: var(--accent); transition: width 0.3s ease; }
+.agenda { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.agenda-item { display: flex; gap: 12px; align-items: center; padding: 14px; background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; transition: opacity 0.2s; }
+.agenda-item.soft { background: transparent; border-style: dashed; }
+.agenda-item.done { opacity: 0.5; }
+.agenda-time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); width: 40px; flex: none; font-size: 14px; }
+.agenda-title { font-weight: 600; }
+.agenda-rx { font-size: 14px; margin-top: 2px; }
+.weight-row { margin-top: 8px; flex-wrap: nowrap; }
+.weight-row input { width: 80px !important; flex: none; padding: 8px 10px; }

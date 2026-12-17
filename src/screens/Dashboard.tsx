@@ -4,9 +4,11 @@ import { db, toISODate, type Profile } from '../db'
 import { MODULES } from '../modules/registry'
 import type { Route } from '../App'
 import { formatDue } from './Reminders'
+import { buildSession, nextSessionPosition } from '../gym/planner'
 
-// El calendario (tarjeta ancha) va justo después de 'Hoy' para que las tarjetas pequeñas queden por parejas
-const DEFAULT_ORDER = ['today', 'calendar', ...MODULES.map((m) => m.id).filter((id) => id !== 'calendar')]
+// Las tarjetas anchas van primero para que las pequeñas queden por parejas
+const WIDE = ['today', 'calendar', 'gym']
+const DEFAULT_ORDER = ['today', 'gym', 'calendar', ...MODULES.map((m) => m.id).filter((id) => !WIDE.includes(id))]
 
 function greeting(h: number) {
   if (h < 6) return 'Buenas noches'
@@ -52,6 +54,17 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
   const nextEvent = weekEvents
     .filter((e) => e.date >= todayIso)
     .sort((a, b) => (a.date + (a.start ?? '')).localeCompare(b.date + (b.start ?? '')))[0]
+
+  const gymProfile = useLiveQuery(() => db.gymProfile.get(1), [])
+  const gymLogs = useLiveQuery(() => db.gymLogs.toArray(), []) ?? []
+  const gymNext = gymProfile
+    ? (() => {
+        const pos = nextSessionPosition(gymProfile, gymLogs)
+        return buildSession(gymProfile, pos.index, pos.week)
+      })()
+    : null
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  const gymThisMonth = gymLogs.filter((l) => l.date >= monthStart).length
 
   async function move(id: string, dir: -1 | 1) {
     const list = [...fullOrder]
@@ -132,6 +145,27 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
         </section>
       )
     }
+    if (id === 'gym') {
+      return (
+        <section className="card gym-card" onClick={() => go({ name: 'module', id: 'gym' })}>
+          <div className="row">
+            <span className="tile-name grow">🏋️ Gimnasio</span>
+            <span className="muted small">{gymThisMonth} entrenos este mes</span>
+          </div>
+          {gymNext ? (
+            <>
+              <p style={{ margin: '10px 0 12px', fontSize: 20, fontWeight: 700 }}>Hoy toca: {gymNext.name}</p>
+              <p className="muted small" style={{ margin: '-8px 0 12px' }}>
+                {gymNext.exercises.length} ejercicios · unos {gymNext.totalMinutes} min
+              </p>
+              <button className="primary">💪 Voy a entrenar</button>
+            </>
+          ) : (
+            <p className="muted" style={{ margin: '10px 0 0' }}>Crea tu plan en 30 segundos →</p>
+          )}
+        </section>
+      )
+    }
     const m = MODULES.find((x) => x.id === id)
     if (!m) return null
     return (
@@ -158,7 +192,7 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
         {fullOrder.map((id, idx) => (
           <div
             key={id}
-            className={id === 'today' || id === 'calendar' ? 'cell wide' : 'cell'}
+            className={WIDE.includes(id) ? 'cell wide' : 'cell'}
             style={{ animationDelay: `${idx * 50}ms` }}
           >
             {renderWidget(id)}

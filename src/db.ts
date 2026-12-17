@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { GymLog, GymProfile } from './gym/planner'
 
 // Todos los datos viven en el propio dispositivo (IndexedDB). Nada sale del móvil.
 
@@ -40,6 +41,8 @@ export const db = new Dexie('multitools') as Dexie & {
   reminders: EntityTable<Reminder, 'id'>
   widgets: EntityTable<DashboardWidget, 'id'>
   events: EntityTable<CalendarEvent, 'id'>
+  gymProfile: EntityTable<GymProfile, 'id'>
+  gymLogs: EntityTable<GymLog, 'id'>
 }
 
 db.version(1).stores({
@@ -50,6 +53,11 @@ db.version(1).stores({
 
 db.version(2).stores({
   events: '++id, &uid, date',
+})
+
+db.version(3).stores({
+  gymProfile: 'id',
+  gymLogs: '++id, date',
 })
 
 // ---- Copia de seguridad ----
@@ -63,6 +71,8 @@ export async function exportBackup(): Promise<Blob> {
     reminders: await db.reminders.toArray(),
     widgets: await db.widgets.toArray(),
     events: await db.events.toArray(),
+    gymProfile: await db.gymProfile.toArray(),
+    gymLogs: await db.gymLogs.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
@@ -70,12 +80,15 @@ export async function exportBackup(): Promise<Blob> {
 export async function importBackup(file: File): Promise<void> {
   const data = JSON.parse(await file.text())
   if (data?.app !== 'multitools') throw new Error('El archivo no es una copia de Multitools')
-  await db.transaction('rw', [db.profile, db.reminders, db.widgets, db.events], async () => {
-    await Promise.all([db.profile.clear(), db.reminders.clear(), db.widgets.clear(), db.events.clear()])
+  const tables = [db.profile, db.reminders, db.widgets, db.events, db.gymProfile, db.gymLogs]
+  await db.transaction('rw', tables, async () => {
+    await Promise.all(tables.map((t) => t.clear()))
     await db.profile.bulkAdd(data.profile ?? [])
     await db.reminders.bulkAdd(data.reminders ?? [])
     await db.widgets.bulkAdd(data.widgets ?? [])
     await db.events.bulkAdd(data.events ?? [])
+    await db.gymProfile.bulkAdd(data.gymProfile ?? [])
+    await db.gymLogs.bulkAdd(data.gymLogs ?? [])
   })
 }
 
