@@ -4,7 +4,7 @@ import { db, toISODate, type Profile } from '../db'
 import { MODULES, enabledModules } from '../modules/registry'
 import type { Route } from '../App'
 import { formatDue } from './Reminders'
-import { buildSession, nextSessionPosition } from '../gym/planner'
+import { buildSession, nextFocus } from '../gym/planner'
 import { pendingToShip } from './Cardmarket'
 
 // Las tarjetas anchas van primero para que las pequeñas queden por parejas
@@ -63,8 +63,8 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
   const gymLogs = useLiveQuery(() => db.gymLogs.toArray(), []) ?? []
   const gymNext = gymProfile
     ? (() => {
-        const pos = nextSessionPosition(gymProfile, gymLogs)
-        return buildSession(gymProfile, pos.index, pos.week)
+        const nf = nextFocus(gymProfile, gymLogs)
+        return buildSession(gymProfile, nf.group, nf.week)
       })()
     : null
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
