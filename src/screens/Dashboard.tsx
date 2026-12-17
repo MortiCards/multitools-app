@@ -5,7 +5,8 @@ import { MODULES } from '../modules/registry'
 import type { Route } from '../App'
 import { formatDue } from './Reminders'
 
-const DEFAULT_ORDER = ['today', ...MODULES.map((m) => m.id)]
+// El calendario (tarjeta ancha) va justo después de 'Hoy' para que las tarjetas pequeñas queden por parejas
+const DEFAULT_ORDER = ['today', 'calendar', ...MODULES.map((m) => m.id).filter((id) => id !== 'calendar')]
 
 function greeting(h: number) {
   if (h < 6) return 'Buenas noches'

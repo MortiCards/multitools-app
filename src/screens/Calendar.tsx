@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, toISODate, type CalendarEvent } from '../db'
 
@@ -157,7 +158,7 @@ export default function Calendar() {
         ))}
       </ul>
 
-      {draft && (
+      {draft && createPortal(
         <div className="sheet-backdrop" onClick={() => setDraft(null)}>
           <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={save}>
             <div className="sheet-handle" />
@@ -214,7 +215,8 @@ export default function Calendar() {
               )}
             </div>
           </form>
-        </div>
+        </div>,
+        document.querySelector('.app') ?? document.body,
       )}
     </div>
   )
