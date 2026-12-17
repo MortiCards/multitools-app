@@ -17,7 +17,7 @@ export const MODULES: ToolModule[] = [
   { id: 'calendar', name: 'Calendario', emoji: '📅', ready: true, description: 'Eventos de la semana y del mes' },
   { id: 'gym', name: 'Gimnasio', emoji: '🏋️', ready: true, description: 'Tu plan y la sesión de hoy' },
   { id: 'body', name: 'Medidas', emoji: '📏', ready: false, description: 'Peso, IMC y evolución' },
-  { id: 'cardmarket', name: 'Cardmarket', emoji: '🃏', ready: false, description: 'Pedidos y mensajes nuevos', private: true },
+  { id: 'cardmarket', name: 'Cardmarket', emoji: '🃏', ready: true, description: 'Pedidos y mensajes nuevos', private: true },
 ]
 
 // Apps que esta persona puede ver (las privadas solo si ha desbloqueado)

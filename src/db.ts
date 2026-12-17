@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { GymLog, GymProfile } from './gym/planner'
 import type { ModuleId } from './modules/registry'
+import type { CmEvent } from './cardmarket/gmail'
 
 // Todos los datos viven en el propio dispositivo (IndexedDB). Nada sale del móvil.
 
@@ -46,6 +47,7 @@ export const db = new Dexie('multitools') as Dexie & {
   events: EntityTable<CalendarEvent, 'id'>
   gymProfile: EntityTable<GymProfile, 'id'>
   gymLogs: EntityTable<GymLog, 'id'>
+  cmEvents: EntityTable<CmEvent, 'id'>
 }
 
 db.version(1).stores({
@@ -61,6 +63,10 @@ db.version(2).stores({
 db.version(3).stores({
   gymProfile: 'id',
   gymLogs: '++id, date',
+})
+
+db.version(4).stores({
+  cmEvents: 'id, date, kind, order, seen',
 })
 
 // ---- Copia de seguridad ----

@@ -252,3 +252,20 @@ select {
 .private-btn { width: 100%; }
 .private-box { padding: 16px; }
 .icon-btn { width: 38px; height: 38px; border-radius: 50%; background: var(--card); border: 1px solid var(--card-border); }
+
+/* ---- Cardmarket ---- */
+.cm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.cm-stat { padding: 14px 10px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.cm-stat b { font-size: 26px; }
+.cm-stat span { font-size: 12px; color: var(--muted); }
+.cm-ship { padding: 16px; margin-bottom: 14px; border-color: #fb923c88; }
+.cm-ship-row { color: inherit; text-decoration: none; padding: 6px 0; border-top: 1px solid var(--card-border); flex-wrap: nowrap; }
+.cm-filters { margin-bottom: 10px; flex-wrap: nowrap; }
+.cm-item { align-items: flex-start; }
+.cm-item.new { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.cm-emoji { font-size: 22px; }
+.cm-body { color: inherit; text-decoration: none; min-width: 0; }
+.cm-subject { margin-top: 2px; }
+.cm-snippet { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-tile { position: relative; }
+.cm-badge { position: absolute; top: 14px; right: 14px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: #fb7185; color: white; font-size: 13px; font-weight: 700; display: grid; place-items: center; }

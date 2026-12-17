@@ -5,6 +5,7 @@ import { MODULES, enabledModules } from '../modules/registry'
 import type { Route } from '../App'
 import { formatDue } from './Reminders'
 import { buildSession, nextSessionPosition } from '../gym/planner'
+import { pendingToShip } from './Cardmarket'
 
 // Las tarjetas anchas van primero para que las pequeñas queden por parejas
 const WIDE = ['today', 'calendar', 'gym']
@@ -68,6 +69,11 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
     : null
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
   const gymThisMonth = gymLogs.filter((l) => l.date >= monthStart).length
+
+  const cmEvents = useLiveQuery(() => db.cmEvents.toArray(), []) ?? []
+  const cmToShip = pendingToShip(cmEvents).length
+  const cmMsgs = cmEvents.filter((e) => !e.seen && e.kind === 'message').length
+  const cmNew = cmEvents.filter((e) => !e.seen).length
 
   async function move(id: string, dir: -1 | 1) {
     const list = [...fullOrder]
@@ -167,6 +173,18 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
             <p className="muted" style={{ margin: '10px 0 0' }}>Crea tu plan en 30 segundos →</p>
           )}
         </section>
+      )
+    }
+    if (id === 'cardmarket') {
+      return (
+        <button className="card tile cm-tile" onClick={() => go({ name: 'module', id: 'cardmarket' })}>
+          <span className="tile-emoji">🃏</span>
+          <span className="tile-name">Cardmarket</span>
+          <span className="small">
+            {cmToShip} por enviar · {cmMsgs} mensajes
+          </span>
+          {cmNew > 0 && <span className="cm-badge">{cmNew}</span>}
+        </button>
       )
     }
     const m = MODULES.find((x) => x.id === id)
