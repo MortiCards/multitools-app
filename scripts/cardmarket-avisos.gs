@@ -68,6 +68,7 @@ function revisar() {
   nuevos.forEach((m) => {
     const asunto = m.getSubject();
     const tipo = clasificar(asunto + ' ' + m.getPlainBody().slice(0, 300));
+    Logger.log('Correo nuevo: "' + asunto + '" → tipo ' + tipo + (AVISAR.indexOf(tipo) < 0 ? ' (no se avisa)' : ''));
     if (AVISAR.indexOf(tipo) < 0) return;
     const pedido = (asunto.match(/#\s?(\d{5,})/) || m.getPlainBody().match(/(?:pedido|order|bestellung)\D{0,15}(\d{5,})/i) || [])[1];
     avisos.push({
@@ -83,6 +84,7 @@ function revisar() {
 }
 
 function probar() {
+  Logger.log('Móviles con avisos activados: ' + dispositivos().length);
   enviar([{ title: '🔔 Prueba de Multitools', body: 'Si ves esto, los avisos de Cardmarket funcionan.', cm: '', tag: 'prueba' }]);
 }
 
@@ -90,7 +92,9 @@ function probar() {
 
 function enviar(avisos) {
   const token = tokenServicio();
-  dispositivos(token).forEach((d) => {
+  const lista = dispositivos(token);
+  if (!lista.length) Logger.log('Ningún móvil tiene los avisos activados (botón 🔔 en Cardmarket).');
+  lista.forEach((d) => {
     avisos.forEach((a) => {
       const r = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + PROJECT_ID + '/messages:send', {
         method: 'post',
@@ -106,6 +110,7 @@ function enviar(avisos) {
         }),
       });
       const code = r.getResponseCode();
+      Logger.log('Aviso "' + a.title + '" → ' + code + (code >= 300 ? ' ' + r.getContentText() : ' enviado'));
       if (code === 404 || code === 410 || /UNREGISTERED|INVALID_ARGUMENT/.test(r.getContentText())) {
         borrarDispositivo(token, d.name); // el móvil desactivó los avisos o borró la app
       } else if (code >= 300) {
