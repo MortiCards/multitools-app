@@ -1,6 +1,6 @@
 // ID de cliente OAuth de Google (tipo "Aplicación web"). No es secreto: es público por diseño.
 // Se crea en https://console.cloud.google.com/apis/credentials con el origen https://morticards.github.io
-export const GOOGLE_CLIENT_ID = ''
+export const GOOGLE_CLIENT_ID = '257945307886-6jeu2m9ikp0qgu38ghugplo8t06prtu4.apps.googleusercontent.com'
 
 // Huella SHA-256 del código que desbloquea las apps privadas (p. ej. Cardmarket).
 // Ojo: el código de la app es público, así que esto solo OCULTA esas apps; no es una medida de seguridad.
