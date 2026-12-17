@@ -62,25 +62,38 @@ export function inviteCode() {
   return g ? makeInvite(g.groupId, g.key) : null
 }
 
-// Sube los avisos nuevos, cifrados
-export async function pushEvents(events: CmEvent[]) {
+// Sube (o actualiza) avisos, cifrados. Devuelve los ids subidos.
+export async function pushEvents(events: CmEvent[]): Promise<string[]> {
   const g = getGroup()
-  if (!g || g.role !== 'owner' || events.length === 0) return
+  const live = events.filter((e) => !e.deleted)
+  if (!g || g.role !== 'owner' || live.length === 0) return []
   const { fs, db } = await init()
-  for (let i = 0; i < events.length; i += 400) {
+  for (let i = 0; i < live.length; i += 400) {
     const batch = fs.writeBatch(db)
-    for (const e of events.slice(i, i + 400)) {
-      const { seen: _seen, ...data } = e
-      void _seen
-      // El id del documento es un hash del id de Gmail, para no exponerlo
-      const docId = await hashId(e.id)
-      batch.set(fs.doc(db, 'groups', g.groupId, 'events', docId), { ...(await seal(g.key, data)), at: fs.serverTimestamp() })
+    for (const e of live.slice(i, i + 400)) {
+      const { seen: _s, deleted: _d, pushedAt: _p, dirty: _y, ...data } = e
+      void _s, void _d, void _p, void _y
+      batch.set(fs.doc(db, 'groups', g.groupId, 'events', await hashId(e.id)), {
+        ...(await seal(g.key, data)),
+        at: fs.serverTimestamp(),
+      })
     }
     await batch.commit()
   }
+  return live.map((e) => e.id)
 }
 
-async function hashId(id: string) {
+// Borra avisos del grupo: desaparecen también para el socio
+export async function deleteShared(ids: string[]) {
+  const g = getGroup()
+  if (!g || ids.length === 0) return
+  const { fs, db } = await init()
+  const batch = fs.writeBatch(db)
+  for (const id of ids) batch.delete(fs.doc(db, 'groups', g.groupId, 'events', await hashId(id)))
+  await batch.commit()
+}
+
+export async function hashId(id: string) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id))
   return [...new Uint8Array(h)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -93,21 +106,40 @@ export async function joinGroup(groupId: string, key: string) {
   setGroup({ groupId, key, role: 'member', email })
 }
 
-export async function listen(onEvents: (events: Omit<CmEvent, 'seen'>[]) => void): Promise<() => void> {
+type Shared = Omit<CmEvent, 'seen' | 'deleted' | 'pushedAt' | 'dirty'>
+
+// Escucha el grupo en directo. `onUpsert`: avisos nuevos o actualizados.
+// `onPresent`: en la primera carga, los ids (hash) que siguen existiendo, para detectar borrados hechos sin conexión.
+// `onRemoved`: hashes de avisos borrados ahora.
+export async function listen(handlers: {
+  onUpsert: (events: Shared[]) => void
+  onPresent: (hashes: Set<string>) => void
+  onRemoved: (hashes: string[]) => void
+}): Promise<() => void> {
   const g = getGroup()
   if (!g) return () => {}
   const { fs, db } = await init()
+  let first = true
   return fs.onSnapshot(fs.collection(db, 'groups', g.groupId, 'events'), async (snap) => {
-    const out: Omit<CmEvent, 'seen'>[] = []
+    if (first) {
+      first = false
+      handlers.onPresent(new Set(snap.docs.map((d) => d.id)))
+    }
+    const up: Shared[] = []
+    const removed: string[] = []
     for (const ch of snap.docChanges()) {
-      if (ch.type === 'removed') continue
+      if (ch.type === 'removed') {
+        removed.push(ch.doc.id)
+        continue
+      }
       try {
-        out.push(await open<Omit<CmEvent, 'seen'>>(g.key, ch.doc.data() as Sealed))
+        up.push(await open<Shared>(g.key, ch.doc.data() as Sealed))
       } catch {
         /* clave incorrecta: se ignora */
       }
     }
-    if (out.length) onEvents(out)
+    if (up.length) handlers.onUpsert(up)
+    if (removed.length) handlers.onRemoved(removed)
   })
 }
 

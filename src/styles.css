@@ -271,3 +271,21 @@ select {
 .cm-badge { position: absolute; top: 14px; right: 14px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: #fb7185; color: white; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
 .share-box { padding: 16px; margin: 6px 0 14px; }
 .invite { display: block; word-break: break-all; font-size: 13px; padding: 12px; border-radius: 12px; background: rgba(0,0,0,0.3); user-select: all; }
+
+/* Cardmarket: ficha del aviso */
+button.cm-body, button.cm-ship-row { background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; }
+button.cm-ship-row { padding: 6px 0; border-top: 1px solid var(--card-border); border-radius: 0; }
+.cm-order { padding: 14px; gap: 10px; }
+.cm-order-grid { display: grid; grid-template-columns: 1.4fr 0.8fr 1fr; gap: 8px; }
+.cm-order-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cm-status { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--card-border); white-space: nowrap; }
+.cm-status-sold { background: #fbbf2433; color: #fbbf24; }
+.cm-status-paid { background: #fb923c33; color: #fb923c; }
+.cm-status-shipped { background: #60a5fa33; color: #60a5fa; }
+.cm-status-arrived { background: #34d39933; color: #34d399; }
+.cm-status-cancelled { background: #fb718533; color: #fb7185; }
+.cm-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cm-items li { padding: 7px 0; border-top: 1px solid var(--card-border); gap: 8px; align-items: baseline; }
+.cm-qty { font-weight: 700; color: var(--accent); min-width: 28px; }
+.cm-mail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; color: var(--muted); background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; max-height: 45vh; overflow-y: auto; }
+a.secondary { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }

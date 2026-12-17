@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { connect, disconnect, googleConfigured, isConnected, wasLinked } from '../googleAuth'
-import { fetchCardmarket, gmailLink, type CmEvent } from '../cardmarket/gmail'
-import { KIND_EMOJI, KIND_LABEL, type CmKind } from '../cardmarket/parse'
+import { fetchCardmarket, fillBodies, gmailLink, type CmEvent } from '../cardmarket/gmail'
+import { KIND_EMOJI, KIND_LABEL, STATUS_LABEL, isOrderKind, parseOrder, type CmKind } from '../cardmarket/parse'
 import { parseInvite } from '../sync/crypto'
 import {
   createGroup,
+  deleteShared,
   getGroup,
+  hashId,
   inviteCode,
   joinGroup,
   leaveGroup,
@@ -37,11 +40,23 @@ export function pendingToShip(events: CmEvent[]) {
 }
 
 export default function Cardmarket() {
-  const events = useLiveQuery(() => db.cmEvents.orderBy('date').reverse().toArray(), []) ?? []
+  const all = useLiveQuery(() => db.cmEvents.orderBy('date').reverse().toArray(), []) ?? []
+  const events = all.filter((e) => !e.deleted)
   const [connected, setConnected] = useState(isConnected('gmail'))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const reconciled = useRef(false)
+
+  // Dueño: sube lo que falte (nuevos o con texto completado), solo tras comprobar qué borró el socio
+  async function pushPending() {
+    if (getGroup()?.role !== 'owner' || !reconciled.current) return
+    const pending = (await db.cmEvents.toArray()).filter((e) => !e.deleted && (!e.pushedAt || e.dirty))
+    const ids = await pushEvents(pending)
+    const now = Date.now()
+    await db.cmEvents.bulkUpdate(ids.map((id) => ({ key: id, changes: { pushedAt: now, dirty: 0 as const } })))
+  }
 
   async function sync() {
     setLoading(true)
@@ -50,7 +65,10 @@ export default function Cardmarket() {
       const known = new Set((await db.cmEvents.toCollection().primaryKeys()) as string[])
       const fresh = await fetchCardmarket(known)
       if (fresh.length) await db.cmEvents.bulkPut(fresh)
-      if (getGroup()?.role === 'owner') await pushEvents(fresh)
+      // Avisos guardados antes de leer el correo completo: se completa su texto
+      const noBody = (await db.cmEvents.toArray()).filter((e) => !e.deleted && e.body === undefined)
+      if (noBody.length) await db.cmEvents.bulkPut(await fillBodies(noBody))
+      await pushPending()
     } catch (e) {
       const msg = (e as Error).message
       setError(msg)
@@ -71,27 +89,67 @@ export default function Cardmarket() {
     }
   }
 
+  async function remove(id: string) {
+    setOpenId(null)
+    await db.cmEvents.update(id, { deleted: 1, seen: 1 })
+    if (getGroup()) await deleteShared([id]).catch((e) => setError(`No se pudo borrar para tu socio: ${(e as Error).message}`))
+  }
+
   const [group, setGroupState] = useState(getGroup())
   useEffect(() => {
-    if (connected) sync()
+    if (connected && group?.role !== 'member') sync()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Socio: recibe en directo los avisos cifrados que sube Dani
+  // En directo con el grupo: el socio recibe los avisos; los dos ven los borrados del otro
   useEffect(() => {
-    if (group?.role !== 'member') return
+    reconciled.current = false
+    if (!group) return
     let stop = () => {}
-    listen(async (incoming) => {
-      const known = new Set((await db.cmEvents.toCollection().primaryKeys()) as string[])
-      const fresh = incoming.filter((e) => !known.has(e.id)).map((e) => ({ ...e, seen: 0 as const }))
-      if (fresh.length) await db.cmEvents.bulkPut(fresh)
+    const byHash = async () => {
+      const m = new Map<string, CmEvent>()
+      for (const e of await db.cmEvents.toArray()) m.set(await hashId(e.id), e)
+      return m
+    }
+    listen({
+      onUpsert: async (incoming) => {
+        if (group.role !== 'member') return
+        const local = new Map((await db.cmEvents.toArray()).map((e) => [e.id, e]))
+        const rows = incoming
+          .filter((e) => !local.get(e.id)?.deleted)
+          .map((e) => ({ ...e, seen: local.get(e.id)?.seen ?? (0 as const) }))
+        if (rows.length) await db.cmEvents.bulkPut(rows)
+      },
+      onPresent: async (present) => {
+        const gone: string[] = []
+        for (const [h, e] of await byHash()) {
+          if (e.deleted || present.has(h)) continue
+          // Socio: todo lo que ya no está, se borró. Dueño: solo lo que ya había subido.
+          if (group.role === 'member' || e.pushedAt) gone.push(e.id)
+        }
+        if (gone.length) await db.cmEvents.bulkUpdate(gone.map((id) => ({ key: id, changes: { deleted: 1 as const } })))
+        reconciled.current = true
+        await pushPending()
+      },
+      onRemoved: async (hashes) => {
+        const map = await byHash()
+        const ids = hashes.map((h) => map.get(h)?.id).filter((x): x is string => !!x)
+        if (ids.length) await db.cmEvents.bulkUpdate(ids.map((id) => ({ key: id, changes: { deleted: 1 as const } })))
+      },
     })
       .then((s) => (stop = s))
       .catch((e) => setError((e as Error).message))
     return () => stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group])
 
   const isMember = group?.role === 'member'
+  const opened = openId ? events.find((e) => e.id === openId) ?? null : null
+
+  function open(e: CmEvent) {
+    setOpenId(e.id)
+    if (!e.seen) db.cmEvents.update(e.id, { seen: 1 })
+  }
 
   const unseen = events.filter((e) => !e.seen)
   const toShip = pendingToShip(events)
@@ -158,10 +216,10 @@ export default function Cardmarket() {
             <section className="card stack cm-ship">
               <h2>📦 Pendientes de enviar</h2>
               {toShip.map((e) => (
-                <a key={e.id} className="row cm-ship-row" href={gmailLink(e.threadId)} target="_blank" rel="noreferrer">
+                <button key={e.id} className="row cm-ship-row" onClick={() => open(e)}>
                   <span className="grow">Pedido #{e.order}</span>
-                  <span className="small muted">{KIND_LABEL[e.kind]} · {when(e.date)}</span>
-                </a>
+                  <span className="small muted">{STATUS_LABEL[e.kind]} · {when(e.date)}</span>
+                </button>
               ))}
             </section>
           )}
@@ -193,13 +251,7 @@ export default function Cardmarket() {
             {shown.map((e) => (
               <li key={e.id} className={e.seen ? 'item cm-item' : 'item cm-item new'}>
                 <span className="cm-emoji">{KIND_EMOJI[e.kind]}</span>
-                <a
-                  className="grow cm-body"
-                  href={gmailLink(e.threadId)}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => db.cmEvents.update(e.id, { seen: 1 })}
-                >
+                <button className="grow cm-body" onClick={() => open(e)}>
                   <div className="row" style={{ gap: 6 }}>
                     <b className="small">{KIND_LABEL[e.kind]}</b>
                     {e.order && <span className="small muted">#{e.order}</span>}
@@ -209,10 +261,22 @@ export default function Cardmarket() {
                   </div>
                   <div className="cm-subject">{e.subject}</div>
                   <div className="small muted cm-snippet">{e.snippet}</div>
-                </a>
+                </button>
               </li>
             ))}
           </ul>
+
+          {opened &&
+            createPortal(
+              <EventSheet
+                event={opened}
+                related={events}
+                canOpenGmail={!isMember}
+                onClose={() => setOpenId(null)}
+                onDelete={() => remove(opened.id)}
+              />,
+              document.querySelector('.app') ?? document.body,
+            )}
 
           {isMember ? (
             <section className="card stack share-box">
@@ -232,8 +296,11 @@ export default function Cardmarket() {
             syncConfigured() && (
               <ShareBox
                 onChange={async () => {
+                  // Grupo nuevo o cerrado: nada está subido todavía
+                  await db.cmEvents.toCollection().modify((e) => {
+                    delete e.pushedAt
+                  })
                   setGroupState(getGroup())
-                  if (getGroup()?.role === 'owner') await pushEvents(await db.cmEvents.toArray())
                 }}
               />
             )
@@ -253,6 +320,94 @@ export default function Cardmarket() {
           )}
         </>
       )}
+    </div>
+  )
+}
+
+// ---------- Ficha del aviso ----------
+
+function EventSheet({
+  event,
+  related,
+  canOpenGmail,
+  onClose,
+  onDelete,
+}: {
+  event: CmEvent
+  related: CmEvent[]
+  canOpenGmail: boolean
+  onClose: () => void
+  onDelete: () => void
+}) {
+  const [confirm, setConfirm] = useState(false)
+  const order = event.order && isOrderKind(event.kind) ? event.order : null
+  const sameOrder = order ? related.filter((e) => e.order === order).sort((a, b) => a.date - b.date) : []
+  const status = sameOrder.filter((e) => isOrderKind(e.kind)).at(-1)?.kind
+  // El correo de "nuevo pedido" suele traer la lista de artículos; si no, el de este aviso
+  const sources = [...sameOrder.filter((e) => e.kind === 'sold'), event, ...sameOrder]
+  const details = sources.map((e) => parseOrder(e.body ?? e.snippet))
+  const pick = <K extends 'buyer' | 'cards' | 'total'>(k: K) => details.find((d) => d[k] != null)?.[k] ?? null
+  const items = details.find((d) => d.items.length)?.items ?? []
+  const buyer = pick('buyer')
+  const cards = pick('cards')
+  const total = pick('total') ?? event.amount
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-handle" />
+        <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+          <span className="cm-emoji">{KIND_EMOJI[event.kind]}</span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <b>{KIND_LABEL[event.kind]}</b>
+            <div className="small muted">
+              {new Date(event.date).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
+            </div>
+          </div>
+          <button className="ghost small" onClick={onClose}>Cerrar</button>
+        </div>
+
+        {order && (
+          <section className="card stack cm-order">
+            <div className="row">
+              <h2 className="grow" style={{ margin: 0 }}>Pedido #{order}</h2>
+              {status && <span className={`cm-status cm-status-${status}`}>{STATUS_LABEL[status]}</span>}
+            </div>
+            <div className="cm-order-grid">
+              <div><span className="small muted">Comprador</span><b>{buyer ?? '—'}</b></div>
+              <div><span className="small muted">Cartas</span><b>{cards ?? '—'}</b></div>
+              <div><span className="small muted">Importe</span><b>{total ?? '—'}</b></div>
+            </div>
+            {items.length > 0 && (
+              <ul className="cm-items">
+                {items.map((it, i) => (
+                  <li key={i} className="row" style={{ flexWrap: 'nowrap' }}>
+                    <span className="cm-qty">{it.qty}×</span>
+                    <span className="grow">{it.name}</span>
+                    {it.price && <span className="small muted">{it.price}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        <h2 style={{ margin: 0 }}>{event.subject}</h2>
+        <div className="cm-mail">{event.body?.trim() || event.snippet}</div>
+
+        <div className="row">
+          {canOpenGmail && (
+            <a className="secondary grow center" href={gmailLink(event.threadId)} target="_blank" rel="noreferrer">
+              Abrir en Gmail
+            </a>
+          )}
+          {confirm ? (
+            <button className="secondary danger grow" onClick={onDelete}>Sí, borrar para los dos</button>
+          ) : (
+            <button className="secondary danger grow" onClick={() => setConfirm(true)}>🗑 Borrar aviso</button>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

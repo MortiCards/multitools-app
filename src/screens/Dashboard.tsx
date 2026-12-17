@@ -70,7 +70,7 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
   const gymThisMonth = gymLogs.filter((l) => l.date >= monthStart).length
 
-  const cmEvents = useLiveQuery(() => db.cmEvents.toArray(), []) ?? []
+  const cmEvents = (useLiveQuery(() => db.cmEvents.toArray(), []) ?? []).filter((e) => !e.deleted)
   const cmToShip = pendingToShip(cmEvents).length
   const cmMsgs = cmEvents.filter((e) => !e.seen && e.kind === 'message').length
   const cmNew = cmEvents.filter((e) => !e.seen).length
