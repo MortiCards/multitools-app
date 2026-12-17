@@ -3,6 +3,7 @@ import type { GymLog, GymProfile } from './gym/planner'
 import type { ModuleId } from './modules/registry'
 import type { CmEvent } from './cardmarket/gmail'
 import type { BodyProfile, WeightLog } from './body/calc'
+import type { FoodItem } from './calories/ai'
 
 // Todos los datos viven en el propio dispositivo (IndexedDB). Nada sale del móvil.
 
@@ -35,6 +36,29 @@ export interface CalendarEvent {
   createdAt: number
 }
 
+// ---- Contador de calorías ----
+export interface FoodLog {
+  id?: number
+  date: string // 'YYYY-MM-DD'
+  time: number // timestamp ms
+  name: string
+  items: FoodItem[]
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  photo?: string // miniatura JPEG en data URL
+  source: 'ai' | 'manual'
+  notes?: string
+}
+
+export interface CalSettings {
+  id: 1
+  apiKey?: string // clave de Anthropic de esta persona; solo vive en este móvil
+  model?: string // modelo de Gemini
+  manualTarget?: number // objetivo de kcal si no se usa el de Medidas
+}
+
 export interface DashboardWidget {
   id: string // id del widget, p. ej. 'today'
   order: number
@@ -51,6 +75,8 @@ export const db = new Dexie('multitools') as Dexie & {
   cmEvents: EntityTable<CmEvent, 'id'>
   bodyProfile: EntityTable<BodyProfile, 'id'>
   weights: EntityTable<WeightLog, 'id'>
+  foodLogs: EntityTable<FoodLog, 'id'>
+  calSettings: EntityTable<CalSettings, 'id'>
 }
 
 db.version(1).stores({
@@ -78,6 +104,12 @@ db.version(5).stores({
   weights: '++id, &date',
 })
 
+// Contador de calorías: comidas y ajustes (clave de IA, objetivo manual)
+db.version(6).stores({
+  foodLogs: '++id, date',
+  calSettings: 'id',
+})
+
 // ---- Copia de seguridad ----
 
 export async function exportBackup(): Promise<Blob> {
@@ -93,6 +125,7 @@ export async function exportBackup(): Promise<Blob> {
     gymLogs: await db.gymLogs.toArray(),
     bodyProfile: await db.bodyProfile.toArray(),
     weights: await db.weights.toArray(),
+    foodLogs: await db.foodLogs.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
@@ -100,7 +133,7 @@ export async function exportBackup(): Promise<Blob> {
 export async function importBackup(file: File): Promise<void> {
   const data = JSON.parse(await file.text())
   if (data?.app !== 'multitools') throw new Error('El archivo no es una copia de Multitools')
-  const tables = [db.profile, db.reminders, db.widgets, db.events, db.gymProfile, db.gymLogs, db.bodyProfile, db.weights]
+  const tables = [db.profile, db.reminders, db.widgets, db.events, db.gymProfile, db.gymLogs, db.bodyProfile, db.weights, db.foodLogs]
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()))
     await db.profile.bulkAdd(data.profile ?? [])
@@ -111,6 +144,7 @@ export async function importBackup(file: File): Promise<void> {
     await db.gymLogs.bulkAdd(data.gymLogs ?? [])
     await db.bodyProfile.bulkAdd(data.bodyProfile ?? [])
     await db.weights.bulkAdd(data.weights ?? [])
+    await db.foodLogs.bulkAdd(data.foodLogs ?? [])
   })
 }
 

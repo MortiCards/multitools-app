@@ -7,6 +7,7 @@ import { formatDue } from './Reminders'
 import { buildSession, nextFocus } from '../gym/planner'
 import { pendingToShip } from './Cardmarket'
 import { useCalorieTarget } from '../body'
+import { useDailyTarget } from '../calories/target'
 
 // Las tarjetas anchas van primero para que las pequeñas queden por parejas
 const WIDE = ['today', 'calendar', 'gym']
@@ -62,6 +63,11 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
 
   const gymProfile = useLiveQuery(() => db.gymProfile.get(1), [])
   const kcalTarget = useCalorieTarget()
+  const calTarget = useDailyTarget()
+  const kcalToday = (useLiveQuery(() => db.foodLogs.where('date').equals(todayIso).toArray(), [todayIso]) ?? []).reduce(
+    (a, l) => a + l.kcal,
+    0,
+  )
   const gymLogs = useLiveQuery(() => db.gymLogs.toArray(), []) ?? []
   const gymNext = gymProfile
     ? (() => {
@@ -198,6 +204,19 @@ export default function Dashboard({ profile, go }: { profile: Profile; go: (r: R
             {kcalTarget
               ? `${kcalTarget.weightKg.toLocaleString('es-ES')} kg · ${kcalTarget.kcal.toLocaleString('es-ES')} kcal/día`
               : 'Calcula tus calorías diarias'}
+          </span>
+        </button>
+      )
+    }
+    if (id === 'calories') {
+      const diff = calTarget ? Math.round(kcalToday - calTarget) : null
+      return (
+        <button className="card tile" onClick={() => go({ name: 'module', id: 'calories' })}>
+          <span className="tile-emoji">🍽️</span>
+          <span className="tile-name">Calorías</span>
+          <span className="muted small">
+            {kcalToday.toLocaleString('es-ES')} kcal hoy
+            {diff != null && (diff > 0 ? ` · +${diff.toLocaleString('es-ES')}` : ` · quedan ${(-diff).toLocaleString('es-ES')}`)}
           </span>
         </button>
       )

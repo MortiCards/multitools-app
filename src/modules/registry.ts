@@ -1,7 +1,7 @@
 // Cada herramienta es un módulo: tiene su pantalla y, opcionalmente, su tarjeta en el panel.
 // Para añadir una herramienta nueva basta con registrarla aquí.
 
-export type ModuleId = 'reminders' | 'calendar' | 'gym' | 'body' | 'cardmarket'
+export type ModuleId = 'reminders' | 'calendar' | 'gym' | 'body' | 'calories' | 'cardmarket'
 
 export interface ToolModule {
   id: ModuleId
@@ -17,6 +17,7 @@ export const MODULES: ToolModule[] = [
   { id: 'calendar', name: 'Calendario', emoji: '📅', ready: true, description: 'Eventos de la semana y del mes' },
   { id: 'gym', name: 'Gimnasio', emoji: '🏋️', ready: true, description: 'Tu plan y la sesión de hoy' },
   { id: 'body', name: 'Medidas', emoji: '📏', ready: true, description: 'Peso, IMC y calorías diarias' },
+  { id: 'calories', name: 'Calorías', emoji: '🍽️', ready: true, description: 'Foto de tu comida y balance del día' },
   { id: 'cardmarket', name: 'Cardmarket', emoji: '🃏', ready: true, description: 'Pedidos y mensajes nuevos', private: true },
 ]
 

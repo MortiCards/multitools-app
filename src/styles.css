@@ -322,3 +322,38 @@ a.secondary { text-decoration: none; display: inline-flex; align-items: center; 
 .option { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); transition: all 0.15s; }
 .option span { font-size: 13px; color: var(--muted); }
 .option.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* Calorías */
+.cal-daynav { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; font-weight: 600; }
+.cal-daynav .ghost { font-size: 26px; padding: 2px 14px; }
+.cal-daynav .ghost:disabled { opacity: 0.25; }
+.cal-summary { display: flex; align-items: center; gap: 16px; }
+.cal-ring { width: 120px; height: 120px; flex: none; }
+.cal-ring-bg { fill: none; stroke: var(--card-border); stroke-width: 10; }
+.cal-ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dasharray 0.5s ease; }
+.cal-ring-fg.over { stroke: #fb7185; }
+.cal-ring-num { fill: var(--text); font-size: 22px; font-weight: 700; }
+.cal-ring-sub { fill: var(--muted); font-size: 11px; }
+.cal-balance { font-weight: 700; color: #34d399; }
+.cal-balance.over { color: #fb7185; }
+.cal-macros { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); }
+.cal-macros b { color: var(--text); }
+.cal-actions { margin: 12px 0; }
+.cal-meal { gap: 12px; }
+.cal-thumb { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; flex: none; }
+.cal-thumb.big { width: 64px; height: 64px; }
+.cal-thumb-empty { display: grid; place-items: center; background: var(--card-border); font-size: 22px; }
+.cal-preview { width: 100%; max-height: 45vh; object-fit: cover; border-radius: 18px; }
+.cal-items { display: flex; flex-direction: column; gap: 6px; }
+.cal-item-row { display: grid; grid-template-columns: 1fr 64px 70px 32px; gap: 6px; align-items: center; }
+.cal-item-row input { min-width: 0; padding: 8px; }
+.cal-total { display: flex; flex-direction: column; align-items: flex-end; }
+.cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; color: inherit; }
+.cal-bar-col.sel .small { color: var(--accent); font-weight: 700; }
+.cal-bar-area { position: relative; width: 100%; height: 90px; display: flex; align-items: flex-end; justify-content: center; }
+.cal-bar { width: 60%; min-height: 2px; border-radius: 6px 6px 2px 2px; background: var(--accent); transition: height 0.4s ease; }
+.cal-bar.over { background: #fb7185; }
+.cal-target-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--muted); opacity: 0.6; }
+.cal-balance.big-num { font-size: 24px; }
+.cal-meal { padding: 8px 16px 8px 8px; }

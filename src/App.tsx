@@ -11,6 +11,7 @@ import Gym from './screens/Gym'
 import Apps from './screens/Apps'
 import Cardmarket from './screens/Cardmarket'
 import Body from './screens/Body'
+import Calories from './screens/Calories'
 import { enabledModules, type ModuleId } from './modules/registry'
 
 export type Route = { name: 'home' } | { name: 'settings' } | { name: 'apps' } | { name: 'module'; id: ModuleId }
@@ -37,6 +38,7 @@ export default function App() {
   else if (route.id === 'gym') screen = <Gym />
   else if (route.id === 'cardmarket') screen = <Cardmarket />
   else if (route.id === 'body') screen = <Body />
+  else if (route.id === 'calories') screen = <Calories />
   else screen = <ComingSoon id={route.id} />
 
   const isActive = (r: Route) =>
