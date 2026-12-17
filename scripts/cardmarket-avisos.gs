@@ -64,10 +64,14 @@ function revisar() {
     const tipo = clasificar(asunto + ' ' + m.getPlainBody().slice(0, 300));
     Logger.log('Correo nuevo: "' + asunto + '" → tipo ' + tipo + (AVISAR.indexOf(tipo) < 0 ? ' (no se avisa)' : ''));
     if (AVISAR.indexOf(tipo) < 0) return;
-    const pedido = (asunto.match(/#\s?(\d{5,})/) || m.getPlainBody().match(/(?:pedido|order|bestellung)\D{0,15}(\d{5,})/i) || [])[1];
+    const pedido = (asunto.match(/(\d{7,11})/) || m.getPlainBody().match(/(?:pedido|order|bestellung)\D{0,15}(\d{7,11})/i) || [])[1];
+    const texto = m.getPlainBody();
+    const comprador = (texto.match(/^\s*Comprador\s*:\s*(.+?)\s*$/im) || [])[1];
+    const total = (texto.match(/Valor total de la venta\D{0,30}(\d+[.,]\d{2})/i) || [])[1];
+    const resumen = [comprador, total && total + ' €'].filter(Boolean).join(' · ');
     avisos.push({
       title: TITULOS[tipo] + (pedido ? ' #' + pedido : ''),
-      body: asunto,
+      body: resumen || asunto,
       cm: m.getId(),
       tag: m.getId(),
     });

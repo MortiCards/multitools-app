@@ -298,3 +298,5 @@ a.secondary { text-decoration: none; display: inline-flex; align-items: center; 
 .chain-edit li { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--card-border); color: var(--text, inherit); }
 .chain-edit .icon-btn { width: 32px; height: 32px; font-size: 14px; }
 .chain-edit .icon-btn:disabled { opacity: 0.3; }
+.cm-meta { display: block; margin-top: 2px; }
+.cm-money { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--card-border); }

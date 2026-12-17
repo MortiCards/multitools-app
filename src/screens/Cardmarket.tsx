@@ -341,11 +341,12 @@ function EventSheet({
   // El correo de "nuevo pedido" suele traer la lista de artículos; si no, el de este aviso
   const sources = [...sameOrder.filter((e) => e.kind === 'sold'), event, ...sameOrder]
   const details = sources.map((e) => parseOrder(e.body ?? e.snippet))
-  const pick = <K extends 'buyer' | 'cards' | 'total'>(k: K) => details.find((d) => d[k] != null)?.[k] ?? null
+  const pick = <K extends 'buyer' | 'cards' | 'total' | 'shipping' | 'fee' | 'net'>(k: K) => details.find((d) => d[k] != null)?.[k] ?? null
   const items = details.find((d) => d.items.length)?.items ?? []
   const buyer = pick('buyer')
   const cards = pick('cards')
   const total = pick('total') ?? event.amount
+  const money = { shipping: pick('shipping'), fee: pick('fee'), net: pick('net') }
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -378,11 +379,21 @@ function EventSheet({
                 {items.map((it, i) => (
                   <li key={i} className="row" style={{ flexWrap: 'nowrap' }}>
                     <span className="cm-qty">{it.qty}×</span>
-                    <span className="grow">{it.name}</span>
+                    <span className="grow">
+                      {it.name}
+                      {it.meta && <span className="small muted cm-meta">{it.meta}</span>}
+                    </span>
                     {it.price && <span className="small muted">{it.price}</span>}
                   </li>
                 ))}
               </ul>
+            )}
+            {(money.shipping || money.fee || money.net) && (
+              <div className="cm-money small">
+                {money.shipping && <div className="row"><span className="grow muted">Envío</span>{money.shipping}</div>}
+                {money.fee && <div className="row"><span className="grow muted">Comisión</span>−{money.fee}</div>}
+                {money.net && <div className="row"><b className="grow">Te queda</b><b>{money.net}</b></div>}
+              </div>
             )}
           </section>
         )}
