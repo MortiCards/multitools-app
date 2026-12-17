@@ -10,6 +10,16 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // Las fotos de ejercicios se guardan al verlas por primera vez para usarlas sin conexión
+        runtimeCaching: [
+          {
+            urlPattern: /\/exercises\/.*\.jpg$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'exercise-images', expiration: { maxEntries: 200 } },
+          },
+        ],
+      },
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Multitools',

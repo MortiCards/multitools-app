@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import type { Equipment, Zone } from '../gym/exercises'
+import ExerciseSheet from './ExerciseSheet'
+import type { Equipment, Exercise, Zone } from '../gym/exercises'
 import {
   buildSession,
   effectiveDays,
@@ -26,6 +27,7 @@ export default function Gym() {
   const logs = useLiveQuery(() => db.gymLogs.orderBy('date').toArray(), []) ?? []
   const [editing, setEditing] = useState(false)
   const [workout, setWorkout] = useState<PlannedSession | null>(null)
+  const [info, setInfo] = useState<Exercise | null>(null)
 
   if (profile === null) return null
   if (!profile || editing) return <Questionnaire initial={profile} onDone={() => setEditing(false)} />
@@ -74,7 +76,8 @@ export default function Gym() {
             </summary>
             <ul className="plan-list">
               {s.exercises.map((e) => (
-                <li key={e.exercise.id}>
+                <li key={e.exercise.id} className="tappable" onClick={() => setInfo(e.exercise)}>
+                  <span className="info-dot">i</span>
                   <span className="grow">{e.exercise.name}</span>
                   <span className="muted small">
                     {e.sets} × {e.reps}
@@ -110,6 +113,7 @@ export default function Gym() {
           </ul>
         </>
       )}
+      {info && <ExerciseSheet exercise={info} onClose={() => setInfo(null)} />}
     </div>
   )
 }
@@ -225,6 +229,7 @@ function Workout({
     hints.map((h) => ({ weight: h.weight !== null ? String(h.weight) : '', done: false })),
   )
   const [startedAt] = useState(() => new Date())
+  const [info, setInfo] = useState<Exercise | null>(null)
 
   // Agenda: hora de inicio de cada bloque
   let t = 0
@@ -295,7 +300,9 @@ function Workout({
             <li key={i} className={r.done ? 'agenda-item done' : 'agenda-item'}>
               <span className="agenda-time">{fmtClock(a.at)}</span>
               <div className="grow">
-                <div className="agenda-title">{e.exercise.name}</div>
+                <button className="agenda-title tappable" onClick={() => setInfo(e.exercise)}>
+                  {e.exercise.name} <span className="info-dot">i</span>
+                </button>
                 <div className="agenda-rx">
                   <b>{e.sets} × {e.reps}</b>
                   <span className="muted"> · descanso {fmtRest(e.rest)} · {Math.round(e.seconds / 60)} min</span>
@@ -320,6 +327,7 @@ function Workout({
 
       <p className="small muted">Marca ✓ solo si completas todas las series y repeticiones: así la próxima vez subo el peso.</p>
       <button className="primary big" onClick={finish}>Terminar entrenamiento ({doneCount}/{session.exercises.length})</button>
+      {info && <ExerciseSheet exercise={info} onClose={() => setInfo(null)} />}
     </div>
   )
 }

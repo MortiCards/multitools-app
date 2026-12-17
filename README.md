@@ -20,3 +20,7 @@ npm run build   # compila en dist/
 ```
 
 Cada push a `main` se publica solo en GitHub Pages (`.github/workflows/deploy.yml`).
+
+## Créditos
+
+Las fotos de ejercicios (`public/exercises/`) vienen de [free-exercise-db](https://github.com/yuhonas/free-exercise-db), publicadas en dominio público (Unlicense).
