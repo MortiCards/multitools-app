@@ -5,4 +5,4 @@ export const GOOGLE_CLIENT_ID = ''
 // Huella SHA-256 del código que desbloquea las apps privadas (p. ej. Cardmarket).
 // Ojo: el código de la app es público, así que esto solo OCULTA esas apps; no es una medida de seguridad.
 // Los datos privados de verdad (correo, calendario) los protege el inicio de sesión de Google de cada uno.
-export const UNLOCK_CODE_SHA256 = ''
+export const UNLOCK_CODE_SHA256 = '87a416673a7480b7c053f58c78ed885064116676619bee38397ab9e06804e643'
