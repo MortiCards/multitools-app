@@ -6,3 +6,8 @@ export const GOOGLE_CLIENT_ID = ''
 // Ojo: el código de la app es público, así que esto solo OCULTA esas apps; no es una medida de seguridad.
 // Los datos privados de verdad (correo, calendario) los protege el inicio de sesión de Google de cada uno.
 export const UNLOCK_CODE_SHA256 = '87a416673a7480b7c053f58c78ed885064116676619bee38397ab9e06804e643'
+
+// Configuración web de Firebase (Consola de Firebase → Configuración del proyecto → Tus apps → Web).
+// Es pública por diseño; la seguridad la ponen las reglas de Firestore (firestore.rules) y el cifrado.
+// null = compartir desactivado.
+export const FIREBASE_CONFIG: { apiKey: string; authDomain: string; projectId: string; appId: string } | null = null

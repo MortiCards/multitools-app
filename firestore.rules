@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Reglas de seguridad de Firestore para compartir Cardmarket.
+// Pegar en Consola de Firebase → Firestore Database → Reglas → Publicar.
+// Solo los Gmail invitados al grupo pueden leer, y solo el dueño puede escribir.
+// Además el contenido va cifrado: ni siquiera Firebase puede leerlo.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function me() {
+      return request.auth.token.email.lower();
+    }
+    function group(gid) {
+      return get(/databases/$(database)/documents/groups/$(gid)).data;
+    }
+
+    match /groups/{gid} {
+      allow create: if signedIn()
+        && request.resource.data.owner == me()
+        && me() in request.resource.data.members
+        && request.resource.data.members.size() <= 5;
+      allow read: if signedIn() && me() in resource.data.members;
+      allow update, delete: if signedIn() && resource.data.owner == me();
+
+      match /events/{eid} {
+        allow read: if signedIn() && me() in group(gid).members;
+        allow write: if signedIn() && group(gid).owner == me();
+      }
+    }
+  }
+}

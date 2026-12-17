@@ -269,3 +269,5 @@ select {
 .cm-snippet { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cm-tile { position: relative; }
 .cm-badge { position: absolute; top: 14px; right: 14px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: #fb7185; color: white; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+.share-box { padding: 16px; margin: 6px 0 14px; }
+.invite { display: block; word-break: break-all; font-size: 13px; padding: 12px; border-radius: 12px; background: rgba(0,0,0,0.3); user-select: all; }

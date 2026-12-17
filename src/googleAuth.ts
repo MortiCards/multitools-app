@@ -3,7 +3,7 @@ import { GOOGLE_CLIENT_ID } from './config'
 // Inicio de sesión con Google desde el propio móvil (sin servidor).
 // Cada función de la app pide solo los permisos que necesita y guarda su propio permiso (~1 hora).
 
-export type GoogleFeature = 'calendar' | 'gmail'
+export type GoogleFeature = 'calendar' | 'gmail' | 'identity'
 
 const SCOPES: Record<GoogleFeature, string> = {
   calendar: [
@@ -11,6 +11,7 @@ const SCOPES: Record<GoogleFeature, string> = {
     'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   ].join(' '),
   gmail: 'https://www.googleapis.com/auth/gmail.readonly',
+  identity: 'openid email profile', // para entrar en Firebase (compartir)
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

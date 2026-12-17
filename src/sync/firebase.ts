@@ -1,0 +1,123 @@
+// Sincronización cifrada de los avisos de Cardmarket entre socios, con Firebase (plan gratuito).
+// Firebase se carga solo cuando se usa, para no hacer más pesada la app.
+import { FIREBASE_CONFIG } from '../config'
+import { connect, getToken } from '../googleAuth'
+import { newKey, open, seal, makeInvite, type Sealed } from './crypto'
+import type { CmEvent } from '../cardmarket/gmail'
+
+export const syncConfigured = () => FIREBASE_CONFIG !== null
+
+const GROUP_KEY = 'cm.group'
+export interface GroupInfo {
+  groupId: string
+  key: string
+  role: 'owner' | 'member'
+  email: string
+}
+export const getGroup = (): GroupInfo | null => JSON.parse(localStorage.getItem(GROUP_KEY) ?? 'null')
+const setGroup = (g: GroupInfo | null) =>
+  g ? localStorage.setItem(GROUP_KEY, JSON.stringify(g)) : localStorage.removeItem(GROUP_KEY)
+
+let ready: Promise<{ fs: typeof import('firebase/firestore'); db: import('firebase/firestore').Firestore; email: string }> | null = null
+
+// Entra en Firebase con la cuenta de Google del móvil
+async function init() {
+  ready ??= (async () => {
+    const [{ initializeApp }, auth, fs] = await Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+      import('firebase/firestore'),
+    ])
+    const app = initializeApp(FIREBASE_CONFIG!)
+    const a = auth.getAuth(app)
+    if (!getToken('identity')) await connect('identity')
+    const cred = auth.GoogleAuthProvider.credential(null, getToken('identity')!)
+    const user = (await auth.signInWithCredential(a, cred)).user
+    return { fs, db: fs.getFirestore(app), email: user.email!.toLowerCase() }
+  })()
+  try {
+    return await ready
+  } catch (e) {
+    ready = null
+    throw e
+  }
+}
+
+// Dani: crea el grupo, invita al socio por su Gmail y devuelve el código de invitación
+export async function createGroup(partnerEmail: string): Promise<string> {
+  const { fs, db, email } = await init()
+  const ref = fs.doc(fs.collection(db, 'groups'))
+  await fs.setDoc(ref, {
+    owner: email,
+    members: [email, partnerEmail.trim().toLowerCase()],
+    createdAt: fs.serverTimestamp(),
+  })
+  const key = await newKey()
+  setGroup({ groupId: ref.id, key, role: 'owner', email })
+  return makeInvite(ref.id, key)
+}
+
+export function inviteCode() {
+  const g = getGroup()
+  return g ? makeInvite(g.groupId, g.key) : null
+}
+
+// Sube los avisos nuevos, cifrados
+export async function pushEvents(events: CmEvent[]) {
+  const g = getGroup()
+  if (!g || g.role !== 'owner' || events.length === 0) return
+  const { fs, db } = await init()
+  for (let i = 0; i < events.length; i += 400) {
+    const batch = fs.writeBatch(db)
+    for (const e of events.slice(i, i + 400)) {
+      const { seen: _seen, ...data } = e
+      void _seen
+      // El id del documento es un hash del id de Gmail, para no exponerlo
+      const docId = await hashId(e.id)
+      batch.set(fs.doc(db, 'groups', g.groupId, 'events', docId), { ...(await seal(g.key, data)), at: fs.serverTimestamp() })
+    }
+    await batch.commit()
+  }
+}
+
+async function hashId(id: string) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id))
+  return [...new Uint8Array(h)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Socio: se une con el código y recibe los avisos en directo
+export async function joinGroup(groupId: string, key: string) {
+  const { fs, db, email } = await init()
+  const snap = await fs.getDoc(fs.doc(db, 'groups', groupId)).catch(() => null)
+  if (!snap?.exists()) throw new Error(`Esta cuenta (${email}) no está invitada a ese grupo`)
+  setGroup({ groupId, key, role: 'member', email })
+}
+
+export async function listen(onEvents: (events: Omit<CmEvent, 'seen'>[]) => void): Promise<() => void> {
+  const g = getGroup()
+  if (!g) return () => {}
+  const { fs, db } = await init()
+  return fs.onSnapshot(fs.collection(db, 'groups', g.groupId, 'events'), async (snap) => {
+    const out: Omit<CmEvent, 'seen'>[] = []
+    for (const ch of snap.docChanges()) {
+      if (ch.type === 'removed') continue
+      try {
+        out.push(await open<Omit<CmEvent, 'seen'>>(g.key, ch.doc.data() as Sealed))
+      } catch {
+        /* clave incorrecta: se ignora */
+      }
+    }
+    if (out.length) onEvents(out)
+  })
+}
+
+export async function leaveGroup() {
+  const g = getGroup()
+  if (g?.role === 'owner') {
+    const { fs, db } = await init()
+    const evs = await fs.getDocs(fs.collection(db, 'groups', g.groupId, 'events'))
+    for (const d of evs.docs) await fs.deleteDoc(d.ref)
+    await fs.deleteDoc(fs.doc(db, 'groups', g.groupId))
+  }
+  setGroup(null)
+}
