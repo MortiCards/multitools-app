@@ -26,4 +26,4 @@ export const FIREBASE_CONFIG: {
 
 // Clave pública para notificaciones (Firebase → Configuración del proyecto → Cloud Messaging →
 // Certificados push web → Generar par de claves). Es pública por diseño. null = notificaciones desactivadas.
-export const FCM_VAPID_KEY: string | null = null
+export const FCM_VAPID_KEY: string | null = 'BOsMvPOiWmSlUw55rKb1uaoub3QWTkCURyfwT1kbzboMInT9qaPcFyGiMSqEQo8kVRsWsbe05pWkrH8cPQmBxzM'
