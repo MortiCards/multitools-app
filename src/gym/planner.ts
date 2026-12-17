@@ -7,10 +7,11 @@ export interface GymProfile {
   id: 1
   goal: Goal
   level: Level
-  days: number // días por semana pedidos
+  days: number // días que suele ir a la semana (orientativo)
   minutes: number // minutos por sesión
   equipment: Equipment
   avoid: Zone[]
+  chain?: Group[] // orden de grupos musculares que se van rotando
   createdAt: number
 }
 
@@ -34,33 +35,32 @@ export const ZONE_LABEL: Record<Zone, string> = { knee: 'Rodilla', shoulder: 'Ho
 
 type Role = 'main' | 'secondary' | 'accessory'
 interface Slot { pattern: Pattern; role: Role }
-interface DayTemplate { name: string; slots: Slot[] }
+interface DayTemplate { name: string; emoji: string; slots: Slot[] }
 
 const S = (pattern: Pattern, role: Role): Slot => ({ pattern, role })
 
-const DAYS: Record<string, DayTemplate> = {
-  fullA: { name: 'Cuerpo completo A', slots: [S('squat', 'main'), S('hpush', 'secondary'), S('hpull', 'secondary'), S('hinge', 'accessory'), S('lateral', 'accessory'), S('core', 'accessory')] },
-  fullB: { name: 'Cuerpo completo B', slots: [S('hinge', 'main'), S('vpush', 'secondary'), S('vpull', 'secondary'), S('lunge', 'accessory'), S('biceps', 'accessory'), S('triceps', 'accessory')] },
-  fullC: { name: 'Cuerpo completo C', slots: [S('squat', 'main'), S('hpush', 'secondary'), S('vpull', 'secondary'), S('ham', 'accessory'), S('rear', 'accessory'), S('core', 'accessory')] },
-  upper: { name: 'Torso', slots: [S('hpush', 'main'), S('hpull', 'secondary'), S('vpush', 'secondary'), S('vpull', 'secondary'), S('lateral', 'accessory'), S('biceps', 'accessory'), S('triceps', 'accessory')] },
-  lower: { name: 'Pierna', slots: [S('squat', 'main'), S('hinge', 'secondary'), S('lunge', 'secondary'), S('quad', 'accessory'), S('ham', 'accessory'), S('calf', 'accessory'), S('core', 'accessory')] },
-  push: { name: 'Empuje', slots: [S('hpush', 'main'), S('vpush', 'secondary'), S('hpush', 'secondary'), S('lateral', 'accessory'), S('triceps', 'accessory'), S('chest', 'accessory')] },
-  pull: { name: 'Tirón', slots: [S('vpull', 'main'), S('hpull', 'secondary'), S('hpull', 'secondary'), S('rear', 'accessory'), S('biceps', 'accessory'), S('core', 'accessory')] },
-  legs: { name: 'Pierna', slots: [S('squat', 'main'), S('hinge', 'secondary'), S('lunge', 'secondary'), S('quad', 'accessory'), S('ham', 'accessory'), S('calf', 'accessory')] },
+// Grupos musculares: cada entreno se centra en uno
+export type Group = 'back' | 'chest' | 'legs' | 'glutes' | 'shoulders' | 'arms' | 'core' | 'full'
+
+export const GROUPS: Record<Group, DayTemplate> = {
+  back: { name: 'Espalda', emoji: '🦅', slots: [S('vpull', 'main'), S('hpull', 'secondary'), S('vpull', 'secondary'), S('hpull', 'accessory'), S('lats', 'accessory'), S('rear', 'accessory')] },
+  chest: { name: 'Pecho', emoji: '🛡️', slots: [S('hpush', 'main'), S('hpush', 'secondary'), S('hpush', 'secondary'), S('chest', 'accessory'), S('chest', 'accessory')] },
+  legs: { name: 'Pierna', emoji: '🦵', slots: [S('squat', 'main'), S('squat', 'secondary'), S('lunge', 'secondary'), S('quad', 'accessory'), S('ham', 'accessory'), S('calf', 'accessory')] },
+  glutes: { name: 'Glúteo y femoral', emoji: '🍑', slots: [S('hinge', 'main'), S('hinge', 'secondary'), S('lunge', 'secondary'), S('ham', 'accessory'), S('glute', 'accessory'), S('calf', 'accessory')] },
+  shoulders: { name: 'Hombro', emoji: '🏔️', slots: [S('vpush', 'main'), S('vpush', 'secondary'), S('lateral', 'secondary'), S('lateral', 'accessory'), S('rear', 'accessory'), S('traps', 'accessory')] },
+  arms: { name: 'Brazos', emoji: '💪', slots: [S('triceps', 'secondary'), S('biceps', 'secondary'), S('triceps', 'accessory'), S('biceps', 'accessory'), S('triceps', 'accessory'), S('biceps', 'accessory')] },
+  core: { name: 'Abdomen', emoji: '🎯', slots: [S('core', 'secondary'), S('core', 'secondary'), S('core', 'accessory'), S('core', 'accessory')] },
+  full: { name: 'Cuerpo completo', emoji: '🔥', slots: [S('squat', 'main'), S('hpush', 'secondary'), S('hpull', 'secondary'), S('hinge', 'accessory'), S('lateral', 'accessory'), S('core', 'accessory')] },
 }
 
-// Reparto según días por semana (la "viabilidad")
-const SPLITS: Record<number, string[]> = {
-  2: ['fullA', 'fullB'],
-  3: ['fullA', 'fullB', 'fullC'],
-  4: ['upper', 'lower', 'upper', 'lower'],
-  5: ['upper', 'lower', 'push', 'pull', 'legs'],
-  6: ['push', 'pull', 'legs', 'push', 'pull', 'legs'],
-}
+export const ALL_GROUPS = Object.keys(GROUPS) as Group[]
 
-export function effectiveDays(p: Pick<GymProfile, 'days' | 'level'>) {
-  const max = p.level === 'beginner' ? 4 : 6
-  return Math.min(Math.max(p.days, 2), max)
+// Cadena por defecto: un grupo por entreno, repartiendo empuje, tirón y pierna
+export const DEFAULT_CHAIN: Group[] = ['back', 'chest', 'legs', 'shoulders', 'arms', 'glutes']
+
+export function chainOf(p: GymProfile): Group[] {
+  const c = (p.chain ?? []).filter((g) => g in GROUPS)
+  return c.length ? c : DEFAULT_CHAIN
 }
 
 interface Prescription { sets: number; reps: string; rest: number } // rest en segundos
@@ -81,8 +81,9 @@ export interface PlannedExercise {
 }
 
 export interface PlannedSession {
-  index: number // posición dentro de la semana
-  week: number // 1..4 dentro del ciclo
+  group: Group
+  index: number // posición del grupo en la cadena (-1 si no está)
+  week: number // vuelta 1..4 dentro del ciclo
   name: string
   warmup: number // minutos
   cooldown: number
@@ -99,34 +100,18 @@ function exerciseSeconds(sets: number, rest: number) {
   return sets * WORK_SECONDS + (sets - 1) * rest + TRANSITION
 }
 
-export function buildSession(p: GymProfile, index: number, week: number): PlannedSession {
-  const split = SPLITS[effectiveDays(p)]
-  const dayKey = split[index % split.length]
-  const tpl = DAYS[dayKey]
+export function buildSession(p: GymProfile, group: Group, week: number): PlannedSession {
+  const tpl = GROUPS[group]
   const deload = week === 4
 
-  // Para variar entre días con el mismo patrón, cuenta cuántas veces apareció antes en la semana
-  // Los principales rotan solo entre principales; el resto empieza en la segunda variante
-  const seenBefore: Partial<Record<Pattern, number>> = {}
-  const mainBefore: Partial<Record<Pattern, number>> = {}
-  for (const k of split.slice(0, index % split.length))
-    for (const s of DAYS[k].slots) {
-      seenBefore[s.pattern] = (seenBefore[s.pattern] ?? 0) + 1
-      if (s.role === 'main') mainBefore[s.pattern] = (mainBefore[s.pattern] ?? 0) + 1
-    }
-
+  // Dentro del entreno, cada hueco coge el siguiente ejercicio de su patrón que no se haya usado.
+  // Así se repiten los mismos ejercicios cada vuelta y la progresión de pesos funciona.
   const usedIds = new Set<string>()
-  const usedInSession: Partial<Record<Pattern, number>> = {}
   const exercises: PlannedExercise[] = []
   for (const slot of tpl.slots) {
     const list = candidates(slot.pattern, p.equipment, p.avoid).filter((e) => !usedIds.has(e.id))
     if (list.length === 0) continue
-    const offset =
-      slot.role === 'main'
-        ? (mainBefore[slot.pattern] ?? 0)
-        : (seenBefore[slot.pattern] ?? 0) + (usedInSession[slot.pattern] ?? 0) + (list.length > 1 ? 1 : 0)
-    usedInSession[slot.pattern] = (usedInSession[slot.pattern] ?? 0) + 1
-    const ex = list[offset % list.length]
+    const ex = list[0]
     usedIds.add(ex.id)
     const rx = RX[p.goal][slot.role]
     let sets = rx.sets
@@ -174,7 +159,7 @@ export function buildSession(p: GymProfile, index: number, week: number): Planne
     break
   }
 
-  return { index, week, name: tpl.name, warmup, cooldown, cardio, exercises, totalMinutes: Math.round(total()), deload }
+  return { group, index: chainOf(p).indexOf(group), week, name: tpl.name, warmup, cooldown, cardio, exercises, totalMinutes: Math.round(total()), deload }
 }
 
 // ---- Progresión ----
@@ -192,6 +177,7 @@ export interface GymLog {
   date: number
   week: number
   index: number
+  focus?: Group // grupo muscular trabajado
   name: string
   entries: LoggedEntry[]
 }
@@ -230,8 +216,23 @@ export function suggestWeight(ex: Exercise, history: GymLog[], longBreak: boolea
   return { weight: Math.round(w / 2.5) * 2.5, note }
 }
 
-export function nextSessionPosition(p: GymProfile, logs: GymLog[]) {
-  const perWeek = effectiveDays(p)
-  const done = logs.length
-  return { index: done % perWeek, week: (Math.floor(done / perWeek) % 4) + 1, cycle: Math.floor(done / (perWeek * 4)) + 1 }
+// Último día en que se entrenó cada grupo
+export function lastTrained(logs: GymLog[]): Partial<Record<Group, number>> {
+  const out: Partial<Record<Group, number>> = {}
+  for (const l of logs) if (l.focus && (out[l.focus] ?? 0) < l.date) out[l.focus] = l.date
+  return out
+}
+
+// Siguiente entreno: el grupo de la cadena que hace más tiempo que no se trabaja
+// (los que nunca se han hecho van primero, en el orden de la cadena).
+// Si un día se cambia de grupo, el que se saltó sigue esperando su turno.
+export function nextFocus(p: GymProfile, logs: GymLog[]) {
+  const chain = chainOf(p)
+  const last = lastTrained(logs)
+  let group = chain[0]
+  for (const g of chain) if ((last[g] ?? -1) < (last[group] ?? -1)) group = g
+  const done = logs.filter((l) => l.focus && chain.includes(l.focus)).length
+  const round = Math.floor(done / chain.length)
+  const week = (round % 4) + 1
+  return { group, week, round: round + 1, cycle: Math.floor(round / 4) + 1, last }
 }

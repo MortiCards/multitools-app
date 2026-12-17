@@ -4,15 +4,19 @@ import { db } from '../db'
 import ExerciseSheet from './ExerciseSheet'
 import type { Equipment, Exercise, Zone } from '../gym/exercises'
 import {
+  ALL_GROUPS,
   buildSession,
-  effectiveDays,
+  chainOf,
+  DEFAULT_CHAIN,
   EQUIP_LABEL,
   GOAL_LABEL,
+  GROUPS,
   LEVEL_LABEL,
-  nextSessionPosition,
+  nextFocus,
   suggestWeight,
   ZONE_LABEL,
   type Goal,
+  type Group,
   type GymLog,
   type GymProfile,
   type Level,
@@ -20,6 +24,12 @@ import {
 } from '../gym/planner'
 
 const fmtClock = (min: number) => `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`
+const DAY = 24 * 3600 * 1000
+function sinceLabel(date?: number) {
+  if (!date) return 'aún sin hacer'
+  const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / DAY)
+  return d === 0 ? 'hecho hoy' : d === 1 ? 'hace 1 día' : `hace ${d} días`
+}
 const fmtRest = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`)
 
 export default function Gym() {
@@ -28,16 +38,29 @@ export default function Gym() {
   const [editing, setEditing] = useState(false)
   const [workout, setWorkout] = useState<PlannedSession | null>(null)
   const [info, setInfo] = useState<Exercise | null>(null)
+  const [pick, setPick] = useState<Group | null>(null) // cambio de grupo solo para hoy
 
   if (profile === null) return null
   if (!profile || editing) return <Questionnaire initial={profile} onDone={() => setEditing(false)} />
-  if (workout) return <Workout profile={profile} session={workout} logs={logs} onClose={() => setWorkout(null)} />
+  if (workout)
+    return (
+      <Workout
+        profile={profile}
+        session={workout}
+        logs={logs}
+        onClose={() => {
+          setWorkout(null)
+          setPick(null)
+        }}
+      />
+    )
 
-  const pos = nextSessionPosition(profile, logs)
-  const next = buildSession(profile, pos.index, pos.week)
-  const perWeek = effectiveDays(profile)
-  const weekSessions = Array.from({ length: perWeek }, (_, i) => buildSession(profile, i, pos.week))
+  const nf = nextFocus(profile, logs)
+  const chain = chainOf(profile)
+  const todayGroup = pick ?? nf.group
+  const next = buildSession(profile, todayGroup, nf.week)
   const recent = [...logs].reverse().slice(0, 5)
+  const everyDays = Math.round((chain.length / Math.max(profile.days, 1)) * 7)
 
   return (
     <div>
@@ -48,52 +71,86 @@ export default function Gym() {
 
       <section className="card hero gym-hero">
         <p className="eyebrow">
-          Semana {pos.week} de 4{next.deload ? ' · descarga' : ''} · sesión {pos.index + 1} de {perWeek}
+          Vuelta {nf.round} a la cadena{next.deload ? ' · descarga (más suave)' : ''}
         </p>
-        <h1>Te toca: {next.name}</h1>
+        <h1>
+          {pick ? 'Hoy:' : 'Te toca:'} {GROUPS[todayGroup].emoji} {next.name}
+        </h1>
         <p className="muted" style={{ margin: '0 0 14px' }}>
-          {next.exercises.length} ejercicios · unos {next.totalMinutes} min
+          {next.exercises.length} ejercicios · unos {next.totalMinutes} min · {sinceLabel(nf.last[todayGroup])}
         </p>
         <button className="primary big" onClick={() => setWorkout(next)}>💪 Hoy voy al gimnasio</button>
       </section>
 
-      <p className="small muted">
-        {GOAL_LABEL[profile.goal]} · {LEVEL_LABEL[profile.level]} · {perWeek} días/semana · {profile.minutes} min ·{' '}
-        {EQUIP_LABEL[profile.equipment]}
-        {perWeek < profile.days && ` · Pediste ${profile.days} días; para tu nivel recomiendo ${perWeek}.`}
-      </p>
-
-      <h2 className="section-title">Plan de esta semana</h2>
-      <div className="stack-list">
-        {weekSessions.map((s) => (
-          <details key={s.index} className="card plan-day" open={s.index === pos.index}>
-            <summary>
-              <span className={s.index < pos.index ? 'badge done' : s.index === pos.index ? 'badge now' : 'badge'}>
-                {s.index < pos.index ? '✓' : s.index + 1}
-              </span>
-              <span className="grow">{s.name}</span>
-              <span className="small muted">{s.totalMinutes} min</span>
-            </summary>
-            <ul className="plan-list">
-              {s.exercises.map((e) => (
-                <li key={e.exercise.id} className="tappable" onClick={() => setInfo(e.exercise)}>
-                  <span className="info-dot">i</span>
-                  <span className="grow">{e.exercise.name}</span>
-                  <span className="muted small">
-                    {e.sets} × {e.reps}
-                  </span>
-                </li>
-              ))}
-              {s.cardio > 0 && (
-                <li>
-                  <span className="grow">Cardio</span>
-                  <span className="muted small">{s.cardio} min</span>
-                </li>
-              )}
-            </ul>
-          </details>
+      <p className="small muted" style={{ marginBottom: 6 }}>¿Prefieres otro grupo hoy?</p>
+      <div className="choices group-picker">
+        {ALL_GROUPS.map((g) => (
+          <button
+            key={g}
+            type="button"
+            className={g === todayGroup ? 'choice selected' : 'choice'}
+            onClick={() => setPick(g === nf.group ? null : g)}
+          >
+            {GROUPS[g].emoji} {GROUPS[g].name}
+          </button>
         ))}
       </div>
+      {pick && (
+        <p className="small muted">
+          Hoy cambias a {GROUPS[pick].name}. {chain.includes(nf.group) && `${GROUPS[nf.group].name} te seguirá esperando el próximo día.`}
+        </p>
+      )}
+
+      <div className="row" style={{ marginTop: 18, alignItems: 'baseline' }}>
+        <h2 className="section-title grow" style={{ margin: 0 }}>Tu cadena</h2>
+        <button className="chip" onClick={() => setEditing(true)}>Editar</button>
+      </div>
+      <p className="small muted">
+        Cada vez que vas te toca el siguiente grupo, sin días fijos. Yendo unos {profile.days} días por semana, cada grupo se
+        repite cada {everyDays} días aprox.
+        {everyDays > 10 && ' Si quieres repetirlos más a menudo, quita algún grupo de la cadena.'}
+      </p>
+      <div className="stack-list">
+        {chain.map((g, i) => {
+          const s = buildSession(profile, g, nf.week)
+          const isNext = g === nf.group
+          return (
+            <details key={g} className="card plan-day" open={g === todayGroup}>
+              <summary>
+                <span className={isNext ? 'badge now' : 'badge'}>{i + 1}</span>
+                <span className="grow">
+                  {GROUPS[g].emoji} {s.name}
+                  <span className="small muted" style={{ display: 'block', fontWeight: 400 }}>
+                    {isNext ? 'Siguiente' : sinceLabel(nf.last[g])}
+                  </span>
+                </span>
+                <span className="small muted">{s.totalMinutes} min</span>
+              </summary>
+              <ul className="plan-list">
+                {s.exercises.map((e) => (
+                  <li key={e.exercise.id} className="tappable" onClick={() => setInfo(e.exercise)}>
+                    <span className="info-dot">i</span>
+                    <span className="grow">{e.exercise.name}</span>
+                    <span className="muted small">
+                      {e.sets} × {e.reps}
+                    </span>
+                  </li>
+                ))}
+                {s.cardio > 0 && (
+                  <li>
+                    <span className="grow">Cardio</span>
+                    <span className="muted small">{s.cardio} min</span>
+                  </li>
+                )}
+              </ul>
+            </details>
+          )
+        })}
+      </div>
+
+      <p className="small muted">
+        {GOAL_LABEL[profile.goal]} · {LEVEL_LABEL[profile.level]} · {profile.minutes} min · {EQUIP_LABEL[profile.equipment]}
+      </p>
 
       {recent.length > 0 && (
         <>
@@ -127,11 +184,16 @@ function Questionnaire({ initial, onDone }: { initial?: GymProfile; onDone: () =
   const [minutes, setMinutes] = useState(initial?.minutes ?? 60)
   const [equipment, setEquipment] = useState<Equipment>(initial?.equipment ?? 'gym')
   const [avoid, setAvoid] = useState<Zone[]>(initial?.avoid ?? [])
+  const [chain, setChain] = useState<Group[]>(initial ? chainOf(initial) : DEFAULT_CHAIN)
 
-  const capped = effectiveDays({ days, level })
+  const move = (i: number, d: number) => {
+    const c = [...chain]
+    ;[c[i], c[i + d]] = [c[i + d], c[i]]
+    setChain(c)
+  }
 
   async function save() {
-    await db.gymProfile.put({ id: 1, goal, level, days, minutes, equipment, avoid, createdAt: initial?.createdAt ?? Date.now() })
+    await db.gymProfile.put({ id: 1, goal, level, days, minutes, equipment, avoid, chain, createdAt: initial?.createdAt ?? Date.now() })
     onDone()
   }
 
@@ -168,9 +230,37 @@ function Questionnaire({ initial, onDone }: { initial?: GymProfile; onDone: () =
           <Choice options={Object.entries(LEVEL_LABEL) as [Level, string][]} value={level} onChange={setLevel} />
         </div>
         <div className="field">
-          <span>Días por semana</span>
-          <Choice options={[2, 3, 4, 5, 6].map((d) => [d, String(d)] as [number, string])} value={days} onChange={setDays} />
-          {capped < days && <span className="small warn">Para empezar, recomiendo {capped} días: el plan usará {capped}.</span>}
+          <span>¿Cuántos días sueles ir a la semana?</span>
+          <Choice options={[1, 2, 3, 4, 5, 6].map((d) => [d, String(d)] as [number, string])} value={days} onChange={setDays} />
+          <span className="small muted">Es orientativo: no hay días fijos, tú dices cuándo vas.</span>
+        </div>
+        <div className="field">
+          <span>Cadena de grupos musculares</span>
+          <span className="small muted">Cada entreno se centra en uno, en este orden, y al acabar vuelve a empezar.</span>
+          <ol className="chain-edit">
+            {chain.map((g, i) => (
+              <li key={g}>
+                <span className="grow">
+                  {i + 1}. {GROUPS[g].emoji} {GROUPS[g].name}
+                </span>
+                <button type="button" className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Subir">↑</button>
+                <button type="button" className="icon-btn" disabled={i === chain.length - 1} onClick={() => move(i, 1)} aria-label="Bajar">↓</button>
+                <button type="button" className="icon-btn" disabled={chain.length === 1} onClick={() => setChain(chain.filter((x) => x !== g))} aria-label="Quitar">✕</button>
+              </li>
+            ))}
+          </ol>
+          {chain.length < ALL_GROUPS.length && (
+            <div className="choices">
+              {ALL_GROUPS.filter((g) => !chain.includes(g)).map((g) => (
+                <button key={g} type="button" className="choice" onClick={() => setChain([...chain, g])}>
+                  + {GROUPS[g].emoji} {GROUPS[g].name}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="chip" style={{ alignSelf: 'flex-start' }} onClick={() => setChain(DEFAULT_CHAIN)}>
+            Volver a la cadena recomendada
+          </button>
         </div>
         <div className="field">
           <span>Tiempo por sesión</span>
@@ -253,6 +343,7 @@ function Workout({
       date: Date.now(),
       week: session.week,
       index: session.index,
+      focus: session.group,
       name: session.name,
       entries: session.exercises.map((e, i) => ({
         exerciseId: e.exercise.id,
@@ -274,7 +365,7 @@ function Workout({
         <button className="chip" onClick={onClose}>Salir</button>
       </header>
       <p className="muted small" style={{ marginTop: -8 }}>
-        Semana {session.week}{session.deload ? ' (descarga: menos series y peso)' : ''} · unos {session.totalMinutes} min · acabas
+        {GROUPS[session.group].emoji}{session.deload ? ' Vuelta de descarga: menos series y peso ·' : ''} unos {session.totalMinutes} min · acabas
         hacia las {clockAt(session.totalMinutes)}
         {longBreak && ' · Llevas más de una semana sin entrenar: bajo un 10 % el peso.'}
       </p>
