@@ -12,7 +12,7 @@
  *       SERVICE_ACCOUNT  → el contenido entero del archivo .json de la cuenta de servicio de Firebase
  *                          (Firebase → Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada).
  *                          Es una clave privada: no la compartas con nadie más.
- *  3. Arriba elige la función "instalar" y pulsa Ejecutar. Acepta los permisos (leer Gmail y conectarse a Firebase).
+ *  3. En el desplegable de arriba (junto a Ejecutar) elige "instalar" y pulsa Ejecutar. Acepta los permisos (leer Gmail y conectarse a Firebase).
  *  Listo. Para probar sin esperar un pedido, ejecuta "probar": llega un aviso de prueba a todos los móviles activados.
  */
 
@@ -37,11 +37,6 @@ const REGLAS = [
   ['shipped', /enviad|shipped|sent|versandt|verschickt/i],
   ['sold', /vendid|nuevo pedido|new order|sold|compra|purchase|verkauft|bestellung/i],
 ];
-
-function clasificar(texto) {
-  for (const [tipo, re] of REGLAS) if (re.test(texto)) return tipo;
-  return 'other';
-}
 
 function instalar() {
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
@@ -168,4 +163,9 @@ function tokenServicio() {
   const tok = JSON.parse(r.getContentText()).access_token;
   cache.put('fb_token', tok, 3000);
   return tok;
+}
+
+function clasificar(texto) {
+  for (const [tipo, re] of REGLAS) if (re.test(texto)) return tipo;
+  return 'other';
 }
