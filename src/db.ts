@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { GymLog, GymProfile } from './gym/planner'
 import type { ModuleId } from './modules/registry'
 import type { CmEvent } from './cardmarket/gmail'
+import type { BodyProfile, WeightLog } from './body/calc'
 
 // Todos los datos viven en el propio dispositivo (IndexedDB). Nada sale del móvil.
 
@@ -48,6 +49,8 @@ export const db = new Dexie('multitools') as Dexie & {
   gymProfile: EntityTable<GymProfile, 'id'>
   gymLogs: EntityTable<GymLog, 'id'>
   cmEvents: EntityTable<CmEvent, 'id'>
+  bodyProfile: EntityTable<BodyProfile, 'id'>
+  weights: EntityTable<WeightLog, 'id'>
 }
 
 db.version(1).stores({
@@ -69,6 +72,12 @@ db.version(4).stores({
   cmEvents: 'id, date, kind, order, seen',
 })
 
+// Medidas: perfil corporal (altura fija, edad, sexo, actividad, objetivo) y pesos
+db.version(5).stores({
+  bodyProfile: 'id',
+  weights: '++id, &date',
+})
+
 // ---- Copia de seguridad ----
 
 export async function exportBackup(): Promise<Blob> {
@@ -82,6 +91,8 @@ export async function exportBackup(): Promise<Blob> {
     events: await db.events.toArray(),
     gymProfile: await db.gymProfile.toArray(),
     gymLogs: await db.gymLogs.toArray(),
+    bodyProfile: await db.bodyProfile.toArray(),
+    weights: await db.weights.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
@@ -89,7 +100,7 @@ export async function exportBackup(): Promise<Blob> {
 export async function importBackup(file: File): Promise<void> {
   const data = JSON.parse(await file.text())
   if (data?.app !== 'multitools') throw new Error('El archivo no es una copia de Multitools')
-  const tables = [db.profile, db.reminders, db.widgets, db.events, db.gymProfile, db.gymLogs]
+  const tables = [db.profile, db.reminders, db.widgets, db.events, db.gymProfile, db.gymLogs, db.bodyProfile, db.weights]
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()))
     await db.profile.bulkAdd(data.profile ?? [])
@@ -98,6 +109,8 @@ export async function importBackup(file: File): Promise<void> {
     await db.events.bulkAdd(data.events ?? [])
     await db.gymProfile.bulkAdd(data.gymProfile ?? [])
     await db.gymLogs.bulkAdd(data.gymLogs ?? [])
+    await db.bodyProfile.bulkAdd(data.bodyProfile ?? [])
+    await db.weights.bulkAdd(data.weights ?? [])
   })
 }
 
