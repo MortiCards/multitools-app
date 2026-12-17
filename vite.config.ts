@@ -11,6 +11,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        // Avisos push de Cardmarket (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         // Las fotos de ejercicios se guardan al verlas por primera vez para usarlas sin conexión
         runtimeCaching: [
           {

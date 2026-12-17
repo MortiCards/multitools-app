@@ -1,0 +1,166 @@
+/**
+ * Avisos de Cardmarket al móvil (Multitools)
+ * ------------------------------------------
+ * Se instala en script.google.com con el Gmail donde llegan los correos de Cardmarket.
+ * Cada 5 minutos busca correos nuevos de Cardmarket y manda una notificación a los móviles
+ * que la hayan activado en la app (Cardmarket → 🔔 Notificaciones). Es gratis.
+ *
+ * Instalación (una vez):
+ *  1. script.google.com → Nuevo proyecto → borra lo que haya y pega este archivo entero.
+ *  2. Engranaje (Configuración del proyecto) → Propiedades de la secuencia de comandos → añade:
+ *       GROUP_ID         → el código del grupo (lo que va entre los dos puntos del código MT1.xxxx.yyyy: la parte xxxx)
+ *       SERVICE_ACCOUNT  → el contenido entero del archivo .json de la cuenta de servicio de Firebase
+ *                          (Firebase → Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada).
+ *                          Es una clave privada: no la compartas con nadie más.
+ *  3. Arriba elige la función "instalar" y pulsa Ejecutar. Acepta los permisos (leer Gmail y conectarse a Firebase).
+ *  Listo. Para probar sin esperar un pedido, ejecuta "probar": llega un aviso de prueba a todos los móviles activados.
+ */
+
+// Qué avisos se mandan (quita los que no quieras): sold = pedido nuevo, paid = pagado, message = mensaje
+const AVISAR = ['sold', 'paid', 'message'];
+
+const PROJECT_ID = 'multitools-eef2c';
+const QUERY = 'from:(cardmarket.com OR carmarket.com) newer_than:2d';
+
+const TITULOS = {
+  sold: '🛒 Nuevo pedido',
+  paid: '💶 Pedido pagado: toca enviarlo',
+  message: '💬 Mensaje nuevo en Cardmarket',
+};
+
+// Mismas reglas que la app (src/cardmarket/parse.ts)
+const REGLAS = [
+  ['cancelled', /cancelad|cancelled|storniert|annul/i],
+  ['message', /mensaje|message|nachricht/i],
+  ['arrived', /recibid|lleg(ó|o|ada)|arrived|received|confirm.*(recepción|llegada)|angekommen/i],
+  ['paid', /pagad|paid|pago recibido|payment|bezahlt/i],
+  ['shipped', /enviad|shipped|sent|versandt|verschickt/i],
+  ['sold', /vendid|nuevo pedido|new order|sold|compra|purchase|verkauft|bestellung/i],
+];
+
+function clasificar(texto) {
+  for (const [tipo, re] of REGLAS) if (re.test(texto)) return tipo;
+  return 'other';
+}
+
+function instalar() {
+  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('revisar').timeBased().everyMinutes(5).create();
+  // Lo que ya está en el correo no se avisa: solo lo que llegue a partir de ahora
+  const ids = buscar().map((m) => m.getId());
+  PropertiesService.getScriptProperties().setProperty('VISTOS', JSON.stringify(ids));
+  Logger.log('Instalado. Móviles con avisos activados: ' + dispositivos().length);
+}
+
+function buscar() {
+  const out = [];
+  GmailApp.search(QUERY, 0, 50).forEach((hilo) => hilo.getMessages().forEach((m) => out.push(m)));
+  return out.filter((m) => /cardmarket\.com|carmarket\.com/i.test(m.getFrom()));
+}
+
+function revisar() {
+  const props = PropertiesService.getScriptProperties();
+  const vistos = JSON.parse(props.getProperty('VISTOS') || '[]');
+  const nuevos = buscar().filter((m) => vistos.indexOf(m.getId()) < 0);
+  if (!nuevos.length) return;
+
+  const avisos = [];
+  nuevos.forEach((m) => {
+    const asunto = m.getSubject();
+    const tipo = clasificar(asunto + ' ' + m.getPlainBody().slice(0, 300));
+    if (AVISAR.indexOf(tipo) < 0) return;
+    const pedido = (asunto.match(/#\s?(\d{5,})/) || m.getPlainBody().match(/(?:pedido|order|bestellung)\D{0,15}(\d{5,})/i) || [])[1];
+    avisos.push({
+      title: TITULOS[tipo] + (pedido ? ' #' + pedido : ''),
+      body: asunto,
+      cm: m.getId(),
+      tag: m.getId(),
+    });
+  });
+
+  if (avisos.length) enviar(avisos);
+  props.setProperty('VISTOS', JSON.stringify(vistos.concat(nuevos.map((m) => m.getId())).slice(-300)));
+}
+
+function probar() {
+  enviar([{ title: '🔔 Prueba de Multitools', body: 'Si ves esto, los avisos de Cardmarket funcionan.', cm: '', tag: 'prueba' }]);
+}
+
+// ---------- Firebase ----------
+
+function enviar(avisos) {
+  const token = tokenServicio();
+  dispositivos(token).forEach((d) => {
+    avisos.forEach((a) => {
+      const r = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + PROJECT_ID + '/messages:send', {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + token },
+        muteHttpExceptions: true,
+        payload: JSON.stringify({
+          message: {
+            token: d.token,
+            data: { title: a.title, body: a.body, cm: a.cm, tag: a.tag },
+            webpush: { headers: { Urgency: 'high', TTL: '86400' } },
+          },
+        }),
+      });
+      const code = r.getResponseCode();
+      if (code === 404 || code === 410 || /UNREGISTERED|INVALID_ARGUMENT/.test(r.getContentText())) {
+        borrarDispositivo(token, d.name); // el móvil desactivó los avisos o borró la app
+      } else if (code >= 300) {
+        Logger.log('Error al avisar (' + code + '): ' + r.getContentText());
+      }
+    });
+  });
+}
+
+function dispositivos(token) {
+  token = token || tokenServicio();
+  const gid = PropertiesService.getScriptProperties().getProperty('GROUP_ID');
+  if (!gid) throw new Error('Falta la propiedad GROUP_ID');
+  const url =
+    'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/groups/' + gid + '/devices?pageSize=50';
+  const r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  if (r.getResponseCode() >= 300) throw new Error('No se pudo leer Firebase: ' + r.getContentText());
+  return (JSON.parse(r.getContentText()).documents || []).map((doc) => ({
+    name: doc.name,
+    token: doc.fields.token.stringValue,
+  }));
+}
+
+function borrarDispositivo(token, name) {
+  UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + name, {
+    method: 'delete',
+    headers: { Authorization: 'Bearer ' + token },
+    muteHttpExceptions: true,
+  });
+}
+
+// Token de acceso con la cuenta de servicio de Firebase (JWT firmado con RS256)
+function tokenServicio() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('fb_token');
+  if (hit) return hit;
+  const raw = PropertiesService.getScriptProperties().getProperty('SERVICE_ACCOUNT');
+  if (!raw) throw new Error('Falta la propiedad SERVICE_ACCOUNT');
+  const sa = JSON.parse(raw);
+  const now = Math.floor(Date.now() / 1000);
+  const b64 = (o) => Utilities.base64EncodeWebSafe(typeof o === 'string' ? o : JSON.stringify(o)).replace(/=+$/, '');
+  const head = b64({ alg: 'RS256', typ: 'JWT' });
+  const claim = b64({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  });
+  const sig = Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(head + '.' + claim, sa.private_key)).replace(/=+$/, '');
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: head + '.' + claim + '.' + sig },
+  });
+  const tok = JSON.parse(r.getContentText()).access_token;
+  cache.put('fb_token', tok, 3000);
+  return tok;
+}

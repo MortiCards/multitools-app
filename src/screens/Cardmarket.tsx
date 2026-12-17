@@ -6,6 +6,7 @@ import { connect, disconnect, googleConfigured, isConnected, wasLinked } from '.
 import { fetchCardmarket, fillBodies, gmailLink, type CmEvent } from '../cardmarket/gmail'
 import { KIND_EMOJI, KIND_LABEL, STATUS_LABEL, isOrderKind, parseOrder, type CmKind } from '../cardmarket/parse'
 import { parseInvite } from '../sync/crypto'
+import { disablePush, enablePush, isIOS, isStandalone, pushConfigured, pushEnabled, pushSupported } from '../sync/push'
 import {
   createGroup,
   deleteShared,
@@ -46,7 +47,10 @@ export default function Cardmarket() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(location.search).get('cm'))
+  useEffect(() => {
+    if (location.search) history.replaceState(null, '', location.pathname)
+  }, [])
   const reconciled = useRef(false)
 
   // Dueño: sube lo que falte (nuevos o con texto completado), solo tras comprobar qué borró el socio
@@ -212,18 +216,6 @@ export default function Cardmarket() {
           </div>
           {error && <p className="small danger">{error}</p>}
 
-          {toShip.length > 0 && (
-            <section className="card stack cm-ship">
-              <h2>📦 Pendientes de enviar</h2>
-              {toShip.map((e) => (
-                <button key={e.id} className="row cm-ship-row" onClick={() => open(e)}>
-                  <span className="grow">Pedido #{e.order}</span>
-                  <span className="small muted">{STATUS_LABEL[e.kind]} · {when(e.date)}</span>
-                </button>
-              ))}
-            </section>
-          )}
-
           <div className="row cm-filters">
             {(
               [
@@ -278,12 +270,15 @@ export default function Cardmarket() {
               document.querySelector('.app') ?? document.body,
             )}
 
+          {group && <NotifyBox />}
+
           {isMember ? (
             <section className="card stack share-box">
               <p className="small" style={{ margin: 0 }}>🔐 Ves los avisos que comparte tu socio, cifrados de extremo a extremo.</p>
               <button
                 className="ghost small"
                 onClick={async () => {
+                  await disablePush()
                   await leaveGroup()
                   await db.cmEvents.clear()
                   setGroupState(null)
@@ -412,6 +407,56 @@ function EventSheet({
   )
 }
 
+// ---------- Notificaciones ----------
+
+function NotifyBox() {
+  const [on, setOn] = useState(pushSupported() && pushEnabled())
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  if (!pushConfigured()) return null
+
+  async function toggle() {
+    setBusy(true)
+    setErr('')
+    try {
+      if (on) await disablePush()
+      else await enablePush()
+      setOn(!on)
+    } catch (x) {
+      setErr((x as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card stack share-box">
+      <h2>🔔 Notificaciones</h2>
+      {isIOS() && !isStandalone() ? (
+        <p className="small muted" style={{ margin: 0 }}>
+          En iPhone solo llegan si la app está en la pantalla de inicio: botón Compartir → "Añadir a pantalla de inicio",
+          y ábrela desde ahí.
+        </p>
+      ) : !pushSupported() ? (
+        <p className="small muted" style={{ margin: 0 }}>Este navegador no admite notificaciones.</p>
+      ) : (
+        <>
+          <p className="small muted" style={{ margin: 0 }}>
+            {on
+              ? 'Este móvil recibe un aviso con cada pedido nuevo, pago o mensaje de Cardmarket.'
+              : 'Recibe un aviso en este móvil con cada pedido nuevo, pago o mensaje de Cardmarket, aunque la app esté cerrada.'}
+          </p>
+          <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
+            {busy ? 'Un momento…' : on ? 'Desactivar en este móvil' : 'Activar notificaciones'}
+          </button>
+        </>
+      )}
+      {err && <p className="small danger" style={{ margin: 0 }}>{err}</p>}
+    </section>
+  )
+}
+
 // ---------- Compartir (Dani) ----------
 
 function ShareBox({ onChange }: { onChange: () => Promise<void> }) {
@@ -459,6 +504,7 @@ function ShareBox({ onChange }: { onChange: () => Promise<void> }) {
             <button
               className="secondary danger"
               onClick={async () => {
+                await disablePush()
                 await leaveGroup()
                 setCode(null)
                 await onChange()

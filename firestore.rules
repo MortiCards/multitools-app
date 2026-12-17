@@ -28,6 +28,14 @@ service cloud.firestore {
         allow read, delete: if signedIn() && me() in group(gid).members;
         allow create, update: if signedIn() && group(gid).owner == me();
       }
+
+      // Móviles que reciben notificaciones: cada uno gestiona solo el suyo.
+      // El script de avisos los lee con su cuenta de servicio (no pasa por estas reglas).
+      match /devices/{did} {
+        allow read: if signedIn() && resource.data.email == me();
+        allow create, update: if signedIn() && me() in group(gid).members && request.resource.data.email == me();
+        allow delete: if signedIn() && (resource.data.email == me() || group(gid).owner == me());
+      }
     }
   }
 }

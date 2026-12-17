@@ -16,7 +16,11 @@ export type Route = { name: 'home' } | { name: 'settings' } | { name: 'apps' } |
 
 export default function App() {
   const profile = useLiveQuery(() => db.profile.get(1), [], null)
-  const [route, setRoute] = useState<Route>({ name: 'home' })
+  // Al tocar una notificación de Cardmarket se abre directamente esa app
+  const [route, setRoute] = useState<Route>(() => {
+    const q = new URLSearchParams(location.search)
+    return q.has('cm') || q.get('app') === 'cardmarket' ? { name: 'module', id: 'cardmarket' } : { name: 'home' }
+  })
 
   if (profile === null) return <div className="splash" />
   if (!profile) return <Onboarding />

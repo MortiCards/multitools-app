@@ -18,10 +18,15 @@ export const getGroup = (): GroupInfo | null => JSON.parse(localStorage.getItem(
 const setGroup = (g: GroupInfo | null) =>
   g ? localStorage.setItem(GROUP_KEY, JSON.stringify(g)) : localStorage.removeItem(GROUP_KEY)
 
-let ready: Promise<{ fs: typeof import('firebase/firestore'); db: import('firebase/firestore').Firestore; email: string }> | null = null
+let ready: Promise<{
+  app: import('firebase/app').FirebaseApp
+  fs: typeof import('firebase/firestore')
+  db: import('firebase/firestore').Firestore
+  email: string
+}> | null = null
 
 // Entra en Firebase con la cuenta de Google del móvil
-async function init() {
+export async function init() {
   ready ??= (async () => {
     const [{ initializeApp }, auth, fs] = await Promise.all([
       import('firebase/app'),
@@ -33,7 +38,7 @@ async function init() {
     if (!getToken('identity')) await connect('identity')
     const cred = auth.GoogleAuthProvider.credential(null, getToken('identity')!)
     const user = (await auth.signInWithCredential(a, cred)).user
-    return { fs, db: fs.getFirestore(app), email: user.email!.toLowerCase() }
+    return { app, fs, db: fs.getFirestore(app), email: user.email!.toLowerCase() }
   })()
   try {
     return await ready
