@@ -6,7 +6,7 @@ import { connect, disconnect, googleConfigured, isConnected, wasLinked } from '.
 import { fetchCardmarket, fillBodies, gmailLink, type CmEvent } from '../cardmarket/gmail'
 import { KIND_EMOJI, KIND_LABEL, STATUS_LABEL, isOrderKind, parseOrder, type CmKind } from '../cardmarket/parse'
 import { parseInvite } from '../sync/crypto'
-import { disablePush, enablePush, isIOS, isStandalone, pushConfigured, pushEnabled, pushSupported } from '../sync/push'
+import { disablePush, enablePush, isIOS, isStandalone, pushConfigured, pushEnabled, pushSupported, refreshPush } from '../sync/push'
 import {
   createGroup,
   deleteShared,
@@ -424,6 +424,10 @@ function NotifyBox() {
   const [on, setOn] = useState(pushSupported() && pushEnabled())
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+
+  useEffect(() => {
+    refreshPush().catch(() => {})
+  }, [])
 
   if (!pushConfigured()) return null
 

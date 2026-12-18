@@ -27,12 +27,13 @@ const TITULOS = {
   message: '💬 Mensaje nuevo en Cardmarket',
 };
 
-// Mismas reglas que la app (src/cardmarket/parse.ts)
+// Reglas por palabras clave. "Pago" va antes que "llegada": un correo de "pago recibido"
+// o "payment received" es un pago, no una llegada (antes se clasificaba mal y no se avisaba).
 const REGLAS = [
   ['cancelled', /cancelad|cancelled|storniert|annul/i],
   ['message', /mensaje|message|nachricht/i],
+  ['paid', /pagad|paid|pago|payment|bezahlt/i],
   ['arrived', /recibid|lleg(ó|o|ada)|arrived|received|confirm.*(recepción|llegada)|angekommen/i],
-  ['paid', /pagad|paid|pago recibido|payment|bezahlt/i],
   ['shipped', /enviad|shipped|sent|versandt|verschickt/i],
   ['sold', /vendid|nuevo pedido|new order|sold|compra|purchase|verkauft|bestellung/i],
 ];
@@ -61,7 +62,10 @@ function revisar() {
   const avisos = [];
   nuevos.forEach((m) => {
     const asunto = m.getSubject();
-    const tipo = clasificar(asunto + ' ' + m.getPlainBody().slice(0, 300));
+    // Primero el asunto; el cuerpo solo si el asunto no dice nada (el cuerpo trae palabras
+    // como "enviar", "recibido" o "mensaje" que confundían el tipo del aviso)
+    let tipo = clasificar(asunto);
+    if (tipo === 'other') tipo = clasificar(m.getPlainBody().slice(0, 300));
     Logger.log('Correo nuevo: "' + asunto + '" → tipo ' + tipo + (AVISAR.indexOf(tipo) < 0 ? ' (no se avisa)' : ''));
     if (AVISAR.indexOf(tipo) < 0) return;
     const pedido = (asunto.match(/(\d{7,11})/) || m.getPlainBody().match(/(?:pedido|order|bestellung)\D{0,15}(\d{7,11})/i) || [])[1];
@@ -109,8 +113,10 @@ function enviar(avisos) {
       });
       const code = r.getResponseCode();
       Logger.log('Aviso "' + a.title + '" → ' + code + (code >= 300 ? ' ' + r.getContentText() : ' enviado'));
-      if (code === 404 || code === 410 || /UNREGISTERED|INVALID_ARGUMENT/.test(r.getContentText())) {
-        borrarDispositivo(token, d.name); // el móvil desactivó los avisos o borró la app
+      if (code === 404 || code === 410 || /UNREGISTERED/.test(r.getContentText())) {
+        // El móvil desactivó los avisos o borró la app. Si sigue activado, la app lo vuelve a apuntar al abrirla.
+        Logger.log('Móvil dado de baja: ' + d.name);
+        borrarDispositivo(token, d.name);
       } else if (code >= 300) {
         Logger.log('Error al avisar (' + code + '): ' + r.getContentText());
       }
